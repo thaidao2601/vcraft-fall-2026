@@ -1,0 +1,372 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  BUYER
+  ARTISAN
+  ADMIN
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ProfileStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUPERSEDED
+}
+
+enum RequestStatus {
+  DRAFT
+  SENT
+  BIDDING
+  ACCEPTED
+  CANCELLED
+}
+
+enum BidStatus {
+  ACTIVE
+  WITHDRAWN
+}
+
+enum OrderStatus {
+  ACCEPTED
+  IN_PRODUCTION
+  DELIVERED
+  CANCELLED
+  CLOSED_INCOMPLETE
+}
+
+enum AllocationStatus {
+  ACCEPTED
+  IN_PRODUCTION
+  HANDED_OVER
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id           String         @id @default(uuid())
+  email        String         @unique
+  name         String
+  passwordHash String
+  role         Role
+  createdAt    DateTime       @default(now())
+  workshop     Workshop?
+  requests     QuoteRequest[]
+  orders       Order[]
+  assets       MediaAsset[]
+  audit        AuditEvent[]
+  news         News[]
+}
+
+model Session {
+  sid    String   @id @db.VarChar
+  sess   Json     @db.Json
+  expire DateTime @db.Timestamp(6)
+
+  @@index([expire])
+  @@map("session")
+}
+
+model Category {
+  id       String         @id @default(uuid())
+  name     String         @unique
+  products Product[]
+  requests QuoteRequest[]
+}
+
+model Workshop {
+  id               String            @id @default(uuid())
+  ownerId          String            @unique
+  owner            User              @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  currentProfileId String?           @unique
+  currentProfile   ProfileVersion?   @relation("CurrentProfile", fields: [currentProfileId], references: [id], onDelete: Restrict)
+  profiles         ProfileVersion[]  @relation("ProfileHistory")
+  visitStatus      Boolean           @default(false)
+  openingHours     String            @default("")
+  version          Int               @default(0)
+  createdAt        DateTime          @default(now())
+  products         Product[]
+  batches          ProductionBatch[]
+  invitations      QuoteInvitation[]
+  bids             Bid[]
+  allocations      Allocation[]
+}
+
+model ProfileVersion {
+  id           String            @id @default(uuid())
+  workshopId   String
+  workshop     Workshop          @relation("ProfileHistory", fields: [workshopId], references: [id], onDelete: Restrict)
+  currentFor   Workshop?         @relation("CurrentProfile")
+  revision     Int
+  payload      Json
+  status       ProfileStatus     @default(PENDING)
+  reviewReason String?
+  reviewedBy   String?
+  reviewedAt   DateTime?
+  createdAt    DateTime          @default(now())
+  batches      ProductionBatch[]
+  allocations  Allocation[]
+
+  @@unique([workshopId, revision])
+  @@index([status, createdAt])
+}
+
+model MediaAsset {
+  id        String    @id @default(uuid())
+  ownerId   String
+  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  width     Int
+  height    Int
+  bytes     Int
+  publicAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([ownerId])
+}
+
+model Product {
+  id           String            @id @default(uuid())
+  workshopId   String
+  workshop     Workshop          @relation(fields: [workshopId], references: [id], onDelete: Restrict)
+  categoryId   String
+  category     Category          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name         String
+  description  String
+  unitPriceVnd Decimal           @db.Decimal(20, 0)
+  photoIds     String[]
+  isListed     Boolean           @default(true)
+  version      Int               @default(0)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  batches      ProductionBatch[]
+
+  @@index([categoryId, isListed])
+  @@index([workshopId])
+}
+
+model ProductionBatch {
+  id              String                @id @default(uuid())
+  publicCode      String                @unique @default(uuid())
+  workshopId      String
+  workshop        Workshop              @relation(fields: [workshopId], references: [id], onDelete: Restrict)
+  productId       String
+  product         Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  originProfileId String
+  originProfile   ProfileVersion        @relation(fields: [originProfileId], references: [id], onDelete: Restrict)
+  allocationId    String?
+  allocation      Allocation?           @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  name            String
+  quantity        Int
+  version         Int                   @default(0)
+  createdAt       DateTime              @default(now())
+  milestones      ProductionMilestone[]
+
+  @@index([workshopId])
+  @@index([allocationId])
+}
+
+model ProductionMilestone {
+  id          String          @id @default(uuid())
+  batchId     String
+  batch       ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  title       String
+  description String
+  occurredAt  DateTime
+  photoIds    String[]
+  version     Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([batchId, occurredAt])
+}
+
+model QuoteRequest {
+  id               String                @id @default(uuid())
+  buyerId          String
+  buyer            User                  @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  categoryId       String
+  category         Category              @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  title            String
+  specification    String
+  quantity         Int
+  unit             String                @default("chiếc")
+  deliveryDeadline String
+  photoIds         String[]
+  status           RequestStatus         @default(DRAFT)
+  version          Int                   @default(0)
+  createdAt        DateTime              @default(now())
+  invitations      QuoteInvitation[]
+  bids             Bid[]
+  order            Order?
+  holds            Hold[]
+  cancellations    CancellationRequest[]
+
+  @@index([buyerId, status])
+}
+
+model QuoteInvitation {
+  requestId  String
+  workshopId String
+  request    QuoteRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  workshop   Workshop     @relation(fields: [workshopId], references: [id], onDelete: Restrict)
+  createdAt  DateTime     @default(now())
+
+  @@id([requestId, workshopId])
+  @@index([workshopId])
+}
+
+model Bid {
+  id                String        @id @default(uuid())
+  requestId         String
+  request           QuoteRequest  @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  workshopId        String
+  workshop          Workshop      @relation(fields: [workshopId], references: [id], onDelete: Restrict)
+  currentRevisionId String?       @unique
+  currentRevision   BidRevision?  @relation("CurrentBid", fields: [currentRevisionId], references: [id], onDelete: Restrict)
+  revisions         BidRevision[] @relation("BidHistory")
+  status            BidStatus     @default(ACTIVE)
+
+  @@unique([requestId, workshopId])
+}
+
+model BidRevision {
+  id              String      @id @default(uuid())
+  bidId           String
+  bid             Bid         @relation("BidHistory", fields: [bidId], references: [id], onDelete: Restrict)
+  currentFor      Bid?        @relation("CurrentBid")
+  revision        Int
+  unitPriceVnd    Decimal     @db.Decimal(20, 0)
+  offeredQuantity Int
+  promisedDate    String
+  note            String
+  createdAt       DateTime    @default(now())
+  allocation      Allocation?
+
+  @@unique([bidId, revision])
+}
+
+model Order {
+  id            String                @id @default(uuid())
+  requestId     String                @unique
+  request       QuoteRequest          @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  buyerId       String
+  buyer         User                  @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  totalPriceVnd Decimal               @db.Decimal(20, 0)
+  status        OrderStatus           @default(ACCEPTED)
+  version       Int                   @default(0)
+  createdAt     DateTime              @default(now())
+  allocations   Allocation[]
+  holds         Hold[]
+  cancellations CancellationRequest[]
+
+  @@index([buyerId, status])
+}
+
+model Allocation {
+  id                String                @id @default(uuid())
+  orderId           String
+  order             Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  workshopId        String
+  workshop          Workshop              @relation(fields: [workshopId], references: [id], onDelete: Restrict)
+  bidRevisionId     String                @unique
+  bidRevision       BidRevision           @relation(fields: [bidRevisionId], references: [id], onDelete: Restrict)
+  acceptedProfileId String
+  acceptedProfile   ProfileVersion        @relation(fields: [acceptedProfileId], references: [id], onDelete: Restrict)
+  quantity          Int
+  status            AllocationStatus      @default(ACCEPTED)
+  startedAt         DateTime?
+  handedOverAt      DateTime?
+  receivedAt        DateTime?
+  batches           ProductionBatch[]
+  holds             Hold[]
+  cancellations     CancellationRequest[]
+
+  @@unique([orderId, workshopId])
+  @@index([workshopId, status])
+}
+
+model Hold {
+  id            String        @id @default(uuid())
+  requestId     String?
+  request       QuoteRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  orderId       String?
+  order         Order?        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  allocationId  String?
+  allocation    Allocation?   @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  reason        String
+  createdBy     String
+  createdAt     DateTime      @default(now())
+  releasedBy    String?
+  releasedAt    DateTime?
+  releaseReason String?
+
+  @@index([orderId, releasedAt])
+  @@index([allocationId, releasedAt])
+}
+
+model CancellationRequest {
+  id           String        @id @default(uuid())
+  requestId    String?
+  request      QuoteRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  orderId      String?
+  order        Order?        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  allocationId String?
+  allocation   Allocation?   @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  requesterId  String
+  reason       String
+  status       ReviewStatus  @default(PENDING)
+  reviewedBy   String?
+  reviewReason String?
+  reviewedAt   DateTime?
+  createdAt    DateTime      @default(now())
+
+  @@index([status, createdAt])
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid())
+  actorId    String
+  actor      User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action     String
+  targetType String
+  targetId   String
+  workshopId String?
+  requestId  String?
+  orderId    String?
+  reason     String   @default("")
+  details    Json
+  createdAt  DateTime @default(now())
+
+  @@index([targetType, targetId, createdAt])
+  @@index([orderId, createdAt])
+  @@index([requestId, createdAt])
+}
+
+model News {
+  id          String   @id @default(uuid())
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  title       String
+  content     String
+  photoIds    String[]
+  isPublished Boolean  @default(false)
+  version     Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublished, createdAt])
+}

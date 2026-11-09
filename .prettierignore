@@ -1,0 +1,11 @@
+node_modules
+.tools
+.data
+.agents
+.codex
+AGENTS.md
+dist
+package-lock.json
+apps/server/src/generated
+apps/server/prisma/migrations
+docs/requirements/assignment.md

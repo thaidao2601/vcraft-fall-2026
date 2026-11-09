@@ -1,0 +1,34 @@
+name: vCraft checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: vcraft
+          POSTGRES_PASSWORD: vcraft_ci
+          POSTGRES_DB: vcraft_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U vcraft -d vcraft_test"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://vcraft:vcraft_ci@127.0.0.1:5432/vcraft_test
+      TEST_DATABASE_URL: postgresql://vcraft:vcraft_ci@127.0.0.1:5432/vcraft_test
+      SESSION_SECRET: ci-only-dummy-secret-not-used-for-public-traffic
+      PUBLIC_BASE_URL: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run db:generate
+      - run: npm run db:migrate
+      - run: npm run check

@@ -1,0 +1,3 @@
+# Modular monolith phân lớp trong module và phát hành cùng origin
+
+Chọn B bên ngoài + A trong từng module + H1: một backend Express chia bảy module nghiệp vụ; mỗi module phân Controller → Business → Data; một PostgreSQL và React/Vite trong cùng repository. Khi public, Express phục vụ cả bản build React và HTTP interface cùng origin; proxy/nhà cung cấp cụ thể còn chờ lựa chọn hạ tầng. Cách này giữ giao dịch báo giá/phân bổ/giám sát trong một nơi, làm rõ trách nhiệm các tầng và giảm công sức vận hành so với backend phân tán. FE/BE làm song song qua contract JSON chung; cùng phát hành không buộc cùng một người làm cả hai phía.

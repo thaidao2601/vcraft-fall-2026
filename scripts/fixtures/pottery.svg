@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1200" viewBox="0 0 1400 1200">
+<defs>
+<linearGradient id="wall" x2="1" y2="1">
+<stop stop-color="{{background}}"/>
+<stop offset="1" stop-color="#e0d0b7"/>
+</linearGradient>
+<linearGradient id="pot">
+<stop stop-color="{{clay}}"/>
+<stop offset=".45" stop-color="#f0dfc2"/>
+<stop offset="1" stop-color="{{clay}}"/>
+</linearGradient>
+<filter id="shadow">
+<feGaussianBlur stdDeviation="25"/>
+</filter>
+<pattern id="grain" width="9" height="9" patternUnits="userSpaceOnUse">
+<circle cx="2" cy="2" r=".65" fill="#604936" opacity=".09"/>
+</pattern>
+</defs>
+<rect width="1400" height="1200" fill="url(#wall)"/>
+<path d="M1050 0V780H1400V0" fill="#f7f0e2" opacity=".65"/>
+<path d="M1220 0V780M1050 340H1400" stroke="#dbc8ae" stroke-width="14"/>
+<rect y="880" width="1400" height="320" fill="#b59876"/>
+<ellipse cx="704" cy="986" rx="310" ry="53" fill="#58422e" opacity=".2" filter="url(#shadow)"/>
+<g transform="translate({{shift}},0)">
+<path d="M526 328Q506 313 520 288Q700 244 880 288Q895 311 874 328L861 448C864 505 952 549 945 700Q937 916 816 956H586Q460 921 455 700Q451 548 538 448Z" fill="url(#pot)"/>
+<ellipse cx="700" cy="303" rx="173" ry="28" fill="#584f42"/>
+<ellipse cx="700" cy="309" rx="155" ry="17" fill="#8a7e68"/>
+<path d="M474 643Q700 691 927 643M471 680Q700 730 928 680M483 747Q700 797 916 747" stroke="{{stripe}}" stroke-width="9" opacity=".65" fill="none"/>
+<path d="M575 411Q550 545 540 678" fill="none" stroke="#fff5e4" stroke-width="23" opacity=".25"/>
+</g>
+<rect width="1400" height="1200" fill="url(#grain)"/>
+<text x="72" y="1100" font-family="Georgia,serif" font-size="28" fill="#554c41">vCraft · DEMO ILLUSTRATION</text>
+</svg>

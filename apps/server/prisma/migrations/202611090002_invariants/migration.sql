@@ -1,0 +1,14 @@
+ALTER TABLE "QuoteRequest" ADD CONSTRAINT "request_quantity_positive" CHECK ("quantity" > 0);
+ALTER TABLE "Allocation" ADD CONSTRAINT "allocation_quantity_positive" CHECK ("quantity" > 0);
+ALTER TABLE "ProductionBatch" ADD CONSTRAINT "batch_quantity_positive" CHECK ("quantity" > 0);
+ALTER TABLE "BidRevision" ADD CONSTRAINT "bid_values_positive" CHECK ("offeredQuantity" > 0 AND "unitPriceVnd" > 0);
+ALTER TABLE "Product" ADD CONSTRAINT "product_price_positive" CHECK ("unitPriceVnd" > 0);
+ALTER TABLE "Order" ADD CONSTRAINT "order_total_positive" CHECK ("totalPriceVnd" > 0);
+ALTER TABLE "Hold" ADD CONSTRAINT "hold_one_target" CHECK (num_nonnulls("requestId", "orderId", "allocationId") = 1);
+ALTER TABLE "CancellationRequest" ADD CONSTRAINT "cancellation_one_target" CHECK (num_nonnulls("requestId", "orderId", "allocationId") = 1);
+CREATE UNIQUE INDEX "hold_active_request" ON "Hold" ("requestId") WHERE "releasedAt" IS NULL;
+CREATE UNIQUE INDEX "hold_active_order" ON "Hold" ("orderId") WHERE "releasedAt" IS NULL;
+CREATE UNIQUE INDEX "hold_active_allocation" ON "Hold" ("allocationId") WHERE "releasedAt" IS NULL;
+CREATE UNIQUE INDEX "cancellation_pending_request" ON "CancellationRequest" ("requestId") WHERE "status" = 'PENDING';
+CREATE UNIQUE INDEX "cancellation_pending_order" ON "CancellationRequest" ("orderId") WHERE "status" = 'PENDING';
+CREATE UNIQUE INDEX "cancellation_pending_allocation" ON "CancellationRequest" ("allocationId") WHERE "status" = 'PENDING';

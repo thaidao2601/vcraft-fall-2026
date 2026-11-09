@@ -1,0 +1,60 @@
+name: vcraft-public
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vcraft
+      POSTGRES_USER: vcraft_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?Set DB_OWNER_PASSWORD}
+      APP_DB_PASSWORD: ${DB_APP_PASSWORD:?Set DB_APP_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U vcraft_owner -d vcraft']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  migrate:
+    build:
+      context: ..
+      target: build
+    environment:
+      DATABASE_URL: postgresql://vcraft_owner:${DB_OWNER_PASSWORD:?Set DB_OWNER_PASSWORD}@db:5432/vcraft
+    command: [node, node_modules/prisma/build/index.js, migrate, deploy]
+    depends_on:
+      db: { condition: service_healthy }
+  app:
+    build:
+      context: ..
+      target: runtime
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATABASE_URL: postgresql://vcraft_app:${DB_APP_PASSWORD:?Set DB_APP_PASSWORD}@db:5432/vcraft
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+      PUBLIC_BASE_URL: https://${DOMAIN:?Set DOMAIN}
+      MEDIA_ROOT: /app/media
+    volumes:
+      - media:/app/media
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN}
+    ports: ['80:80', '443:443']
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app: { condition: service_healthy }
+volumes:
+  postgres_data:
+  media:
+  caddy_data:
+  caddy_config:
