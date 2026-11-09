@@ -4,22 +4,23 @@ Mốc bàn giao local: 09/11/2026. Đây là kết quả thực tế trên máy 
 
 ## Đã chạy
 
-| Kiểm tra                      | Kết quả                                                                                                                                                          |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quy trình chung               | `npm run check` đạt: format, 23 tài liệu, kiến trúc 7 module/62 file, TypeScript, test và build                                                                  |
-| HTTP + PostgreSQL và contract | `npm test`: 13/13 đạt, gồm một suite cha, chín nhóm HTTP và ba kiểm tra contract                                                                                 |
-| Database                      | Hai migration đã áp dụng vào dev/test; `db:test:prepare` chạy lại không có migration chờ                                                                         |
-| Dữ liệu demo                  | 5 tài khoản, 3 hồ sơ (2 duyệt/1 chờ), 6 sản phẩm/lô có bốn mốc, 1 RFQ có hai báo giá, tin cộng đồng                                                              |
-| Build                         | `npm run build` tạo React production và server; bundle tách React/bản đồ, không có chunk validation rỗng                                                         |
-| Dependency                    | npm audit báo 0 lỗ hổng tại lần cài/kiểm tra; không thay thế kiểm tra định kỳ                                                                                    |
-| Container                     | Dockerfile runtime mới nhất build đạt trên Linux từ npm ci; trước đó Compose production db → migrate → app healthy trong project local riêng, Caddy validate đạt |
-| Quyền production              | App chạy UID 1000; DB role vcraft_app chỉ DML, thử CREATE TABLE bị từ chối. Lệnh bootstrap BQL chạy được                                                         |
-| HTTP production nội bộ        | SPA deep link, API 404 JSON, file thiếu 404, cookie Secure/HttpOnly qua giả lập đúng một proxy HTTPS, CSRF và upload hai ảnh đạt                                 |
-| Tạo lại container             | Phiên PostgreSQL và file ảnh volume vẫn đọc được sau force-recreate app                                                                                          |
-| Sao lưu/khôi phục             | Dump DB + copy ảnh demo vào nơi riêng; restore DB mới đọc được 5 tài khoản, 6 sản phẩm, ảnh, hồ sơ nguồn, bốn mốc và QR                                          |
-| Trình duyệt                   | Trang đầu/sản phẩm, đăng nhập buyer, chọn 2.000/1.000 cho RFQ mẫu, trang QR có ảnh; 1440×960 và 390×844 không tràn ngang toàn trang ở các màn kiểm tra           |
-| Bản đồ                        | Pins từ hai xưởng đã duyệt, popup/trạng thái đón khách và danh sách dùng được. Nền OSM không tải được trong phiên kiểm tra; UI đã có thông báo và phần dự phòng  |
-| Đề gốc                        | assignment.md giữ nguyên Git blob của vCraft.md gốc: bb2d7cc245c121a01609318fb0af33ed6f9e85c1                                                                    |
+| Kiểm tra                      | Kết quả                                                                                                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quy trình chung               | `npm run check` đạt: format, 23 tài liệu, kiến trúc 7 module/62 file, TypeScript, test và build                                                                                                     |
+| GitHub Actions                | [Run 42566844833](https://github.com/thaidao2601/vcraft-fall-2026/actions/runs/42566844833) đạt trên commit dae77d7: cài sạch, generate, migrate và toàn bộ check trên Ubuntu/Node 24/PostgreSQL 17 |
+| HTTP + PostgreSQL và contract | `npm test`: 13/13 đạt, gồm một suite cha, chín nhóm HTTP và ba kiểm tra contract                                                                                                                    |
+| Database                      | Hai migration đã áp dụng vào dev/test; `db:test:prepare` chạy lại không có migration chờ                                                                                                            |
+| Dữ liệu demo                  | 5 tài khoản, 3 hồ sơ (2 duyệt/1 chờ), 6 sản phẩm/lô có bốn mốc, 1 RFQ có hai báo giá, tin cộng đồng                                                                                                 |
+| Build                         | `npm run build` tạo React production và server; bundle tách React/bản đồ, không có chunk validation rỗng                                                                                            |
+| Dependency                    | npm audit báo 0 lỗ hổng tại lần cài/kiểm tra; không thay thế kiểm tra định kỳ                                                                                                                       |
+| Container                     | Dockerfile runtime mới nhất build đạt trên Linux từ npm ci; trước đó Compose production db → migrate → app healthy trong project local riêng, Caddy validate đạt                                    |
+| Quyền production              | App chạy UID 1000; DB role vcraft_app chỉ DML, thử CREATE TABLE bị từ chối. Lệnh bootstrap BQL chạy được                                                                                            |
+| HTTP production nội bộ        | SPA deep link, API 404 JSON, file thiếu 404, cookie Secure/HttpOnly qua giả lập đúng một proxy HTTPS, CSRF và upload hai ảnh đạt                                                                    |
+| Tạo lại container             | Phiên PostgreSQL và file ảnh volume vẫn đọc được sau force-recreate app                                                                                                                             |
+| Sao lưu/khôi phục             | Dump DB + copy ảnh demo vào nơi riêng; restore DB mới đọc được 5 tài khoản, 6 sản phẩm, ảnh, hồ sơ nguồn, bốn mốc và QR                                                                             |
+| Trình duyệt                   | Trang đầu/sản phẩm, đăng nhập buyer, chọn 2.000/1.000 cho RFQ mẫu, trang QR có ảnh; 1440×960 và 390×844 không tràn ngang toàn trang ở các màn kiểm tra                                              |
+| Bản đồ                        | Pins từ hai xưởng đã duyệt, popup/trạng thái đón khách và danh sách dùng được. Nền OSM không tải được trong phiên kiểm tra; UI đã có thông báo và phần dự phòng                                     |
+| Đề gốc                        | assignment.md giữ nguyên Git blob của vCraft.md gốc: bb2d7cc245c121a01609318fb0af33ed6f9e85c1                                                                                                       |
 
 ## Phạm vi kiểm thử tự động
 
@@ -54,7 +55,6 @@ Mốc bàn giao local: 09/11/2026. Đây là kết quả thực tế trên máy 
 
 - HTTPS/domain thật, Caddy/ACME, QR qua mạng ngoài và nhà cung cấp Q29 chưa được nghiệm thu public. Kiểm tra nội bộ cookie theo proxy không thay kiểm tra HTTPS thật.
 - Chưa đo sức tải/memory của gói VPS, chưa kiểm tra nhiều thiết bị vật lý hoặc quét QR bằng camera điện thoại. Tile OSM cần kiểm tra lại trên mạng triển khai.
-- CI workflow đã chuẩn bị, chưa có lần chạy GitHub Actions từ mã đã push trong đợt này. Các lệnh tương đương được chạy local.
 - Lịch sử/hàng chờ giới hạn 100, danh sách xưởng 200, các danh sách khác 20/trang. Màn tạo lô chọn phần việc trong 20 đơn gần nhất; cần mở rộng tìm kiếm/phân trang khi dùng nhiều đơn thật.
 - Ảnh minh họa tự tạo, không có ảnh/chứng nhận xưởng thật. Chưa dọn tự động ảnh upload bỏ dở, chưa có phục hồi mật khẩu/thanh toán/giao vận/chat hoặc công suất chung.
 
