@@ -27,6 +27,8 @@ Các bảng tuần giữ thứ tự phụ thuộc và tiêu chí hoàn thành đ
 
 ## Tuần 1 — Nền tảng và một luồng nối thật
 
+Phiếu giao việc chi tiết theo mã **FE = TV1, BE1 = TV2, BE2 = TV3** ở [week-1.md](week-1.md), gồm nơi làm, đầu ra và tiêu chí nghiệm thu trên bộ mã hiện tại. Các ID gốc bên dưới được giữ để đối chiếu kế hoạch toàn dự án.
+
 | ID     | Chủ trì | Đầu việc                                                                  | Phụ thuộc/phối hợp                                 | Đầu ra nghiệm thu                                                                                 |
 | ------ | ------- | ------------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | FND-01 | TV2     | Workspaces, Node/npm, Express/React, PostgreSQL, cấu hình local và script | Cả ba cùng thử checkout                            | Đọc README chạy được; database/ảnh/test có nơi riêng, frontend gọi backend thật                   |
