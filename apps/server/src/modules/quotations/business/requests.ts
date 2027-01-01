@@ -1,8 +1,8 @@
 import {
   requestInput,
   type requestUpdate,
-  type bidInput,
-  type acceptanceInput,
+  type BidInput,
+  type AcceptanceInput,
   type Actor,
 } from '@vcraft/contracts';
 import type { z } from 'zod';
@@ -134,7 +134,7 @@ export function requestOperations(db: PrismaClient) {
         return { ok: true };
       });
     },
-    async bid(actor: Actor | null, requestId: string, input: z.infer<typeof bidInput>) {
+    async bid(actor: Actor | null, requestId: string, input: BidInput) {
       allowed(actor, 'ARTISAN');
       ensure(actor.workshopId, 403, 'WORKSHOP_PENDING', 'Chưa có xưởng hợp lệ.');
       return data.withTransaction(db, async (tx) => {
@@ -204,7 +204,7 @@ export function requestOperations(db: PrismaClient) {
         return { ok: true };
       });
     },
-    async accept(actor: Actor | null, requestId: string, input: z.infer<typeof acceptanceInput>) {
+    async accept(actor: Actor | null, requestId: string, input: AcceptanceInput) {
       allowed(actor, 'BUYER');
       const orderId = await data.withTransaction(db, async (tx) => {
         await data.touchRequest(tx, requestId);
@@ -212,7 +212,7 @@ export function requestOperations(db: PrismaClient) {
         ensure(r.buyerId === actor.id, 403, 'FORBIDDEN', 'Chỉ khách tạo yêu cầu được chốt.');
         if (r.order) {
           const existing = (await data.order(tx, r.order.id))!;
-          const normalize = (v: { bidId: string; bidRevisionId: string; quantity: number }[]) =>
+          const normalize = (v: AcceptanceInput['selections']) =>
             JSON.stringify(
               v
                 .map((x) => [x.bidId, x.bidRevisionId, x.quantity])

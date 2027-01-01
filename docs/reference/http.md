@@ -81,43 +81,144 @@ Danh sách sản phẩm/tin/RFQ/đơn/lô trả `{ items, page, hasMore }`, 20 b
 
 ## Ví dụ phối hợp FE/BE
 
-Tạo RFQ rồi gửi (thay UUID mẫu bằng ID lấy từ categories):
+### Chốt 5.000 cốc với hai xưởng
 
-```json
-{
-  "title": "Cốc cho sự kiện",
-  "specification": "Cốc 300 ml, men ngà, cùng một quy cách.",
-  "categoryId": "<category UUID>",
-  "quantity": 3000,
-  "unit": "chiếc",
-  "deliveryDeadline": "2026-12-20",
-  "photoIds": []
-}
+Chạy tự động các ca dưới đây bằng `npm run db:test:prepare` rồi `npm test`. [Nhóm 5.000 cốc](../../apps/server/tests/app.test.ts) dùng HTTP thật trên DB `_test`. [Contract giao dịch](../../packages/contracts/src/quotations.ts) và [form báo giá](../../apps/web/src/features/quotations/Requests.tsx) dùng chung `RequestInput`, `BidInput` và `AcceptanceInput`.
+
+Để thử từng bước trên **dev**, chạy `npm run dev` sau khi [nạp dữ liệu mẫu](../guides/development.md). Đăng nhập khách `buyer`, xưởng A `moc` và xưởng B `lam` theo [README](../../README.md) trong ba hồ sơ trình duyệt tách cookie. Dùng Console trên trang Vite của từng tài khoản. Các đoạn JS dùng [api](../../apps/web/src/http.ts) để gửi JSON, cookie và CSRF. Cách thử thủ công tạo yêu cầu mới, giữ nguyên yêu cầu demo 3.000 cốc.
+
+**1. Khách tạo và gửi yêu cầu.** `GET /api/categories` trả mảng `{ id, name }`. Dùng phân loại cả hai xưởng đã duyệt cùng đăng ký. `POST /api/quote-requests` trả `201 { id }`. Gửi tiếp `POST /api/quote-requests/:id/send` không cần body, nhận `200 { id, invited }`. Trên DB demo mới `invited` bằng 2. Gửi `requestId` cho hai xưởng trong ví dụ này.
+
+```js
+const { api } = await import('/src/http.ts');
+const categories = await api('/api/categories');
+const category = categories.find((c) => c.name === 'Cốc & đồ uống');
+const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+const deliveryDeadline = calendar.format(new Date(Date.now() + 30 * 86400000));
+const { id: requestId } = await api('/api/quote-requests', {
+  method: 'POST',
+  body: {
+    title: 'Cốc cho sự kiện',
+    specification: 'Cốc 300 ml, men ngà, cùng một quy cách.',
+    categoryId: category.id,
+    quantity: 5000,
+    unit: 'chiếc',
+    deliveryDeadline,
+    photoIds: [],
+  },
+});
+const path = `/api/quote-requests/${requestId}`;
+const sent = await api(path + '/send', { method: 'POST' });
+console.log(requestId, sent.invited);
 ```
 
-`POST /quote-requests` trả `{id}`; sau `POST /quote-requests/:id/send` xưởng được mời đọc RFQ rồi `PUT /quote-requests/:id/bid`:
+**2. Mỗi xưởng chào lần đầu.** Trong mỗi phiên xưởng, nhập ID vừa nhận khi được hỏi. Cũng có thể tìm `items[].id` trong `GET /api/quote-requests`. Mỗi xưởng chỉ đọc báo giá của mình. `promisedDate` nằm trong đoạn từ hôm nay đến `deliveryDeadline`, tính cả hai đầu theo lịch Việt Nam. Ví dụ dùng đúng ngày cuối. `expectedRevisionId` bắt buộc, bằng `null` khi chưa có phiên bản.
 
-```json
-{
-  "unitPriceVnd": "60000",
-  "offeredQuantity": 2000,
-  "promisedDate": "2026-12-18",
-  "note": "Men ngà theo mẫu.",
-  "expectedRevisionId": null
-}
+```js
+const { api } = await import('/src/http.ts');
+const { actor } = await api('/api/auth/session');
+const path = `/api/quote-requests/${prompt('ID yêu cầu của khách').trim()}`;
+const request = await api(path);
+const offer = {
+  unitPriceVnd: '60000',
+  offeredQuantity: actor.email === 'moc@vcraft.local' ? 3000 : 2000,
+  promisedDate: request.deliveryDeadline,
+  note: 'Men ngà theo mẫu.',
+  expectedRevisionId: null,
+};
+const first = await api(path + '/bid', { method: 'PUT', body: offer });
+console.log(actor.workshopId, first.id);
 ```
 
-Khi sửa, expectedRevisionId phải đúng currentRevision.id đã đọc. Buyer đọc lại báo giá và gửi chốt:
+`PUT /api/quote-requests/:id/bid` trả `200 { id }` với **ID phiên bản**. Khách lấy **ID báo giá** từ `bids[].id`. Đơn giá là chuỗi 1–12 chữ số, lớn hơn 0, không có dấu phân cách hay số 0 ở đầu. Số lượng là số nguyên JSON từ 1 đến 1.000.000.
+
+**3. Khách đọc báo giá và thử hai lỗi số lượng.** Nhập hai `workshopId` ở bước 2. Trên giao diện, lấy ID ngay từ dòng xưởng mà khách chọn. Lưu cặp `bid.id` và `bid.currentRevision.id` của phiên bản đang hiển thị. Chỉ chọn `ACTIVE`, từ 1 đến 50 báo giá khác nhau.
+
+```js
+const workshopA = prompt('workshopId của xưởng A').trim();
+const workshopB = prompt('workshopId của xưởng B').trim();
+const before = await api(path);
+const choice = (snapshot, qtyA, qtyB) => {
+  const select = (workshopId, quantity) => {
+    const bid = snapshot.bids.find((b) => b.workshopId === workshopId && b.status === 'ACTIVE');
+    if (!bid?.currentRevision) throw new Error('Cần báo giá còn hiệu lực của xưởng.');
+    return { bidId: bid.id, bidRevisionId: bid.currentRevision.id, quantity };
+  };
+  return { selections: [select(workshopA, qtyA), select(workshopB, qtyB)] };
+};
+const accept = (body) => api(path + '/accept', { method: 'POST', body });
+const showError = (e) => console.log(e.code, e.message);
+await accept(choice(before, 2999, 2000)).catch(showError);
+await accept(choice(before, 3001, 1999)).catch(showError);
+```
+
+**4. Xưởng A sửa báo giá.** Chạy ở phiên A sau khi khách đã đọc bước 3. Dùng `currentRevision.id` của bản xưởng đang chỉnh sửa. Sau khi rút, chào lại cũng phải gửi ID phiên bản gần nhất. Nếu bị `409 BID_CHANGED` khi sửa, tải lại và đối chiếu thay đổi trước khi gửi lại.
+
+```js
+const mine = (await api(path)).bids.find((b) => b.workshopId === actor.workshopId);
+const revised = await api(path + '/bid', {
+  method: 'PUT',
+  body: { ...offer, unitPriceVnd: '61000', expectedRevisionId: mine.currentRevision.id },
+});
+console.log(mine.id, revised.id);
+```
+
+**5. Khách thử chốt bản cũ rồi xem lại.** `POST /api/quote-requests/:id/accept` với bản cũ trả `409 BID_CHANGED`. Hiển thị lỗi, bỏ lựa chọn cũ và để khách bấm **Tải báo giá mới**. Đối chiếu lại ngày, đơn giá và giới hạn trước khi xác nhận. Không tự gửi lại bằng ID mới.
+
+```js
+await accept(choice(before, 3000, 2000)).catch(showError);
+const fresh = await api(path);
+console.table(fresh.bids.map((b) => ({ workshopId: b.workshopId, ...b.currentRevision })));
+```
+
+**6. Chỉ chạy sau khi khách đã đồng ý giá mới.** Body gồm `selections`, mỗi dòng chỉ cần `bidId`, `bidRevisionId` và `quantity`. Server tính tiền. Chốt lặp cùng lựa chọn trả cùng ID đơn dù thứ tự dòng khác. Chốt bằng lựa chọn khác trả `409 REQUEST_ALREADY_ACCEPTED`.
+
+```js
+const order = await accept(choice(fresh, 3000, 2000));
+console.log(order.id, order.totalPriceVnd, order.allocations);
+```
+
+Phản hồi `200 OrderView` dưới đây đã lược trường và thay UUID bằng ký hiệu. `GET /api/orders/:id` cho phép đọc lại đơn. Xưởng chỉ thấy phần của mình và không nhận `totalPriceVnd`.
 
 ```json
 {
-  "selections": [
-    { "bidId": "<bid A>", "bidRevisionId": "<revision A>", "quantity": 2000 },
-    { "bidId": "<bid B>", "bidRevisionId": "<revision B>", "quantity": 1000 }
+  "id": "<orderId>",
+  "status": "ACCEPTED",
+  "totalPriceVnd": "303000000",
+  "allocations": [
+    {
+      "workshopId": "<A>",
+      "quantity": 3000,
+      "bidRevision": { "bidId": "<bidA>", "id": "<A-lần-2>", "unitPriceVnd": "61000" }
+    },
+    {
+      "workshopId": "<B>",
+      "quantity": 2000,
+      "bidRevision": { "bidId": "<bidB>", "id": "<B-lần-1>", "unitPriceVnd": "60000" }
+    }
   ]
 }
 ```
 
-Trả OrderView. Không gửi giá/tổng/status. Chốt lặp đúng lựa chọn trả cùng đơn; lựa chọn khác hoặc revision đã đổi trả 409. Nếu BID_CHANGED, tải lại để khách xem và chọn lại, không tự dùng giá mới.
+### Lỗi khi chốt
 
-Ví dụ target dùng chung Hold/giải trình/hủy: `{"target":{"kind":"allocation","id":"<UUID>"},"reason":"Nội dung ít nhất năm ký tự."}`. kind là request/order/allocation; BQL không được sửa hộ giá/số lượng qua các endpoint này.
+Bảng ghi đúng `error.code` và `error.message` của từng phản hồi. [ApiError](../../apps/web/src/http.ts) đưa hai trường này ra `e.code` và `e.message`. Ba lỗi đều giữ yêu cầu ở `BIDDING`, chưa tạo đơn hay phân bổ.
+
+| HTTP và `error.code`     | `error.message`                                                    | Cách xử lý trên FE                                      |
+| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------- |
+| 422 `INVALID_ALLOCATION` | Tổng số lượng chia phải bằng đúng yêu cầu.                         | Hiện 4.999/5.000, thêm 1 chiếc cho A                    |
+| 422 `CAPACITY_EXCEEDED`  | Số lượng giao vượt số lượng xưởng đã chào.                         | Đánh dấu dòng A vượt 1, chuyển 1 chiếc từ A sang B      |
+| 409 `BID_CHANGED`        | Một báo giá đã thay đổi hoặc được rút. Hãy xem lại trước khi chốt. | Tải lại theo bước 5, yêu cầu khách chọn và xác nhận lại |
+
+Khi gặp `422 INVALID_INPUT`, dùng `error.fields` để đánh dấu ô sai, ví dụ `selections.0.quantity`. Với `DATE_INVALID`, sửa ngày khi chào (422) hoặc xem lại cam kết đã quá hạn khi chốt (409). Với `409 TRADE_HELD`, hiển thị lý do tạm dừng. Với `409 REQUEST_ALREADY_ACCEPTED`, tải yêu cầu và mở `orderId` hiện có. Xưởng chờ duyệt không có lời mời nên truy cập yêu cầu đó trả `404 NOT_FOUND`.
+
+### Truy xuất lô và quyền xem
+
+Lấy `publicCode` từ `GET /api/products/:id/batches` trong `items[]` hoặc từ kết quả `POST /api/batches` của chủ xưởng. Gọi `GET /api/trace/:code` với cùng mã trong hai phiên. [TraceView](../../packages/contracts/src/traceability.ts) thêm `publicUrl` vào dữ liệu lô. Đây là đường dẫn trang QR. `GET /api/trace/:code/qr` trả ảnh PNG.
+
+| Phiên                                           | Phản hồi                                                                                                                               |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Vãng lai, khách kể cả người mua đơn, xưởng khác | Lô, số lượng, `originProfile`, `product`, `milestones` và `publicUrl`. Không có dữ liệu khách, giá, đơn, `allocationId` hoặc `history` |
+| Chủ xưởng, BQL                                  | Thêm `allocationId` (null nếu lô độc lập) và `history` theo quyền. Lô của đơn có ID phân bổ thật                                       |
+
+Ví dụ đích dùng chung cho tạm dừng, giải trình và hủy là `{"target":{"kind":"allocation","id":"<UUID>"},"reason":"Kiểm tra minh chứng của phần việc."}`. Xem [phạm vi áp dụng](../architecture/data-model.md#phạm-vi-tạm-dừng-và-hủy) cho `request`, `order` và `allocation`.

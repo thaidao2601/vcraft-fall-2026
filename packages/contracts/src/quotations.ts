@@ -39,6 +39,10 @@ export const acceptanceInput = z.object({
     .max(50),
 });
 
+export type RequestInput = z.input<typeof requestInput>;
+export type BidInput = z.infer<typeof bidInput>;
+export type AcceptanceInput = z.infer<typeof acceptanceInput>;
+
 export const allocationAction = z.enum(['start', 'handover', 'receive']);
 
 export const tradeTarget = z.discriminatedUnion('kind', [
@@ -53,6 +57,7 @@ export const targetReasonInput = reasonInput.extend({ target: tradeTarget });
 
 export interface RevisionView {
   id: string;
+  bidId: string;
   revision: number;
   unitPriceVnd: string;
   offeredQuantity: number;
@@ -76,6 +81,8 @@ export interface HoldView {
   createdAt: string;
   releasedAt: string | null;
   releaseReason: string | null;
+  requestId: string | null;
+  orderId: string | null;
   allocationId: string | null;
 }
 

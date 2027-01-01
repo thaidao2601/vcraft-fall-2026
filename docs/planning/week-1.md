@@ -1,6 +1,6 @@
 # Giao việc tuần 1 — FE, BE1, BE2
 
-**Cả 9 nhiệm vụ đều chưa bắt đầu.** Nhóm vừa dựng xong bộ khung chung. Mỗi người dùng lại phần “Có sẵn”, tự kiểm tra trên máy mình và bổ sung phần còn thiếu. Có thể tham khảo [kết quả kiểm tra bộ khung](../quality/verification.md).
+**BE2 đã hoàn thành ba nhiệm vụ trên máy local.** Xem [kết quả bàn giao BE2](#bàn-giao-be2) và [kết quả kiểm tra bộ khung](../quality/verification.md). FE và BE1 cập nhật riêng các mục mình phụ trách.
 
 **Mục tiêu cuối tuần** — Cả ba tự chạy được dự án. FE và BE1 trình diễn đăng ký, đăng nhập, gửi hồ sơ có ảnh và đăng xuất qua API thật. BE2 bàn giao ví dụ API và kiểm thử chốt yêu cầu báo giá 5.000 cốc trên PostgreSQL.
 
@@ -117,9 +117,9 @@ Chọn vai trò trong bảng để đến phần việc của mình. Đánh dấ
 - **Nơi làm** — [schema.prisma](../../apps/server/prisma/schema.prisma), [migrations](../../apps/server/prisma/migrations/), [quotations](../../apps/server/src/modules/quotations/), [traceability](../../apps/server/src/modules/traceability/), [mô hình dữ liệu](../architecture/data-model.md).
 - **Phối hợp** — BE1 điều phối thay đổi schema. Chỉ tạo migration mới khi có thiếu sót thực tế, giữ nguyên migration đã áp dụng (`DB-01`, Q23–Q28).
 
-- [ ] **Thực hiện** — Lập bảng gồm quy tắc, nơi kiểm tra (DB hoặc tầng nghiệp vụ) và test tương ứng. Theo dõi từ yêu cầu báo giá, lời mời, báo giá và phiên bản đến đơn hàng, phân bổ, lô và mốc sản xuất. Ghi rõ phạm vi áp dụng của từng lần tạm dừng và yêu cầu hủy.
-- [ ] **Kiểm thử** — Dùng dữ liệu của bộ test để lần từ một phân bổ về phiên bản báo giá đã chốt và từ lô về hồ sơ xưởng nguồn. Đối chiếu khóa ngoại, ràng buộc duy nhất, `CHECK` và điều kiện chuyển trạng thái.
-- [ ] **Bàn giao** — Gửi bảng đối chiếu và cập nhật phần thiếu trong tài liệu mô hình. Nêu rõ sai lệch, cách xử lý và migration nếu có.
+- [x] **Thực hiện** — Lập bảng gồm quy tắc, nơi kiểm tra (DB hoặc tầng nghiệp vụ) và test tương ứng. Theo dõi từ yêu cầu báo giá, lời mời, báo giá và phiên bản đến đơn hàng, phân bổ, lô và mốc sản xuất. Ghi rõ phạm vi áp dụng của từng lần tạm dừng và yêu cầu hủy.
+- [x] **Kiểm thử** — Dùng dữ liệu của bộ test để lần từ một phân bổ về phiên bản báo giá đã chốt và từ lô về hồ sơ xưởng nguồn. Đối chiếu khóa ngoại, ràng buộc duy nhất, `CHECK` và điều kiện chuyển trạng thái.
+- [x] **Bàn giao** — Gửi bảng đối chiếu và cập nhật phần thiếu trong tài liệu mô hình. Nêu rõ sai lệch, cách xử lý và migration nếu có.
 
 **Đạt khi** chỉ ra được cách giữ nguyên giá đã chốt, cách ngăn tạo hai đơn cho một yêu cầu và cách kiểm tra mỗi lần tạm dừng có đúng một đích. Một phân bổ có thể có nhiều lô, mỗi lô gắn tối đa một phân bổ.
 
@@ -131,9 +131,9 @@ Chọn vai trò trong bảng để đến phần việc của mình. Đánh dấ
 - **Nơi làm** — [quotations.ts](../../packages/contracts/src/quotations.ts), [traceability.ts](../../packages/contracts/src/traceability.ts), [tài liệu HTTP](../reference/http.md), [Requests.tsx](../../apps/web/src/features/quotations/Requests.tsx).
 - **Phối hợp** — FE đối chiếu dữ liệu gửi lên và lỗi cần hiển thị. BE1 xác nhận cách lấy phân loại, phiên và quyền của xưởng (`DB-01`, `FND-02`).
 
-- [ ] **Thực hiện** — Cập nhật ví dụ tạo yêu cầu, chào giá, sửa và chốt. Hướng dẫn lấy ID và chọn ngày giao theo ngày chạy để ví dụ dùng được lâu dài. Khi sửa, gửi `expectedRevisionId` của bản hiện tại. Khi chốt, gửi `bidId` cùng `bidRevisionId` mà khách đã xem. Ghi rõ mã lỗi và cách FE xử lý.
-- [ ] **Kiểm thử** — Thử ví dụ với ID thật trên máy local. Dùng ngày giao từ hôm nay đến hạn khách yêu cầu, số lượng JSON kiểu số nguyên và giá VND dạng chuỗi chữ số. So sánh phản hồi truy xuất của khách vãng lai và chủ xưởng.
-- [ ] **Bàn giao** — Gửi liên kết ví dụ đã chạy được cho FE, kèm phản hồi thành công, lỗi sai tổng, vượt số lượng chào và phiên bản báo giá cũ.
+- [x] **Thực hiện** — Cập nhật ví dụ tạo yêu cầu, chào giá, sửa và chốt. Hướng dẫn lấy ID và chọn ngày giao theo ngày chạy để ví dụ dùng được lâu dài. Khi sửa, gửi `expectedRevisionId` của bản hiện tại. Khi chốt, gửi `bidId` cùng `bidRevisionId` mà khách đã xem. Ghi rõ mã lỗi và cách FE xử lý.
+- [x] **Kiểm thử** — Thử ví dụ với ID thật trên máy local. Dùng ngày giao từ hôm nay đến hạn khách yêu cầu, số lượng JSON kiểu số nguyên và giá VND dạng chuỗi chữ số. So sánh phản hồi truy xuất của khách vãng lai và chủ xưởng.
+- [x] **Bàn giao** — Gửi liên kết ví dụ đã chạy được cho FE, kèm phản hồi thành công, lỗi sai tổng, vượt số lượng chào và phiên bản báo giá cũ.
 
 **Đạt khi** FE dùng được ví dụ mà không phải đoán trường dữ liệu. Báo giá đổi thì khách phải xem lại trước khi chốt. Truy xuất công khai không lộ thông tin khách hàng, phân bổ hoặc lịch sử riêng.
 
@@ -145,9 +145,9 @@ Chọn vai trò trong bảng để đến phần việc của mình. Đánh dấ
 - **Nơi làm** — [app.test.ts](../../apps/server/tests/app.test.ts), [contracts.test.ts](../../apps/server/tests/contracts.test.ts), [xử lý chốt](../../apps/server/src/modules/quotations/business/requests.ts), [transaction](../../apps/server/src/db.ts).
 - **Phối hợp** — BE1 xác nhận DB kiểm thử riêng. FE dùng kết quả dưới đây để chuẩn bị giao diện tuần 2 (`DB-01`, chuẩn bị cho `QTE-03`).
 
-- [ ] **Thực hiện** — Thêm dữ liệu riêng trong test cho yêu cầu **5.000 cốc**. Xưởng A chào tối đa 3.000, B chào tối đa 2.000. Tạo ngày giao hợp lệ theo ngày chạy test. Giữ nguyên seed demo 3.000 cốc.
-- [ ] **Kiểm thử** — Chạy các trường hợp dưới đây bằng `npm test`. Thử các lỗi trước khi chốt thành công hoặc tạo yêu cầu riêng cho mỗi trường hợp. Gắn số lượng theo ID xưởng, tránh phụ thuộc thứ tự trả về.
-- [ ] **Bàn giao** — Gửi mã kiểm thử, kết quả từng trường hợp và giải thích cách transaction ngăn chốt trùng.
+- [x] **Thực hiện** — Thêm dữ liệu riêng trong test cho yêu cầu **5.000 cốc**. Xưởng A chào tối đa 3.000, B chào tối đa 2.000. Tạo ngày giao hợp lệ theo ngày chạy test. Giữ nguyên seed demo 3.000 cốc.
+- [x] **Kiểm thử** — Chạy các trường hợp dưới đây bằng `npm test`. Thử các lỗi trước khi chốt thành công hoặc tạo yêu cầu riêng cho mỗi trường hợp. Gắn số lượng theo ID xưởng, tránh phụ thuộc thứ tự trả về.
+- [x] **Bàn giao** — Gửi mã kiểm thử, kết quả từng trường hợp và giải thích cách transaction ngăn chốt trùng.
 
 | Trường hợp                                                        | Xưởng A | Xưởng B | Kết quả mong đợi                                   |
 | ----------------------------------------------------------------- | ------: | ------: | -------------------------------------------------- |
@@ -158,6 +158,18 @@ Chọn vai trò trong bảng để đến phần việc của mình. Đánh dấ
 | Gửi đồng thời hai lần cùng lựa chọn hợp lệ trên yêu cầu chưa chốt |   3.000 |   2.000 | Cùng ID đơn, chỉ một sự kiện `ORDER_ACCEPTED`      |
 
 **Đạt khi** các trường hợp trên đều đúng, lần chốt lỗi không tạo đơn hoặc phân bổ dở dang và chạy lại test không làm đổi dữ liệu demo. Giới hạn số lượng áp dụng cho từng báo giá.
+
+### Bàn giao BE2
+
+Chạy trên Windows, Node.js 24 và PostgreSQL 17 bằng Docker Compose. Đã áp dụng hai migration có sẵn, chạy `npm run dev`, kiểm tra `/api/health` và đăng nhập đủ 5 tài khoản demo. `npm run db:test:prepare` và `npm run check` đạt trên `vcraft_test`, gồm 23/23 kiểm thử và build. Chưa có lỗi chặn BE2. Cảnh báo của pg và Rollup/Zod đã có trong [bản gốc](../quality/verification.md).
+
+| Mã việc   | Bàn giao                                                                                                                                                                            | Kết quả kiểm tra local                                                                                                                                                                                                                                     |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| BE2-W1-01 | [Quy tắc, nơi kiểm tra và test](../architecture/data-model.md#ràng-buộc-giao-dịch-và-truy-xuất)                                                                                     | Đọc lại giá, phiên bản và hồ sơ từ phân bổ. Lần từ hai lô về đúng xưởng nguồn. DB từ chối đơn trùng, FK sai, tạm dừng và hủy có 0 hoặc 2 đích. Không cần migration mới                                                                                     |
+| BE2-W1-02 | [Sáu bước gọi API và lỗi cho FE](../reference/http.md#chốt-5000-cốc-với-hai-xưởng)                                                                                                  | Đã chạy với ba phiên HTTP và ID thật. Bổ sung `bidId` của phiên bản, đích của lệnh dừng và `TraceView.publicUrl` vào kiểu dùng chung cho khớp JSON. Khách vãng lai không thấy phân bổ và lịch sử mà chủ xưởng xem được                                     |
+| BE2-W1-03 | [Test HTTP](../../apps/server/tests/app.test.ts), [contract](../../apps/server/tests/contracts.test.ts), [cách ngăn chốt trùng](../architecture/data-model.md#đồng-thời-và-chỉ-mục) | `npm test` đạt cả 5 dòng trong bảng trên. Ba lỗi trả đúng mã, không tạo đơn, phân bổ hay sự kiện chốt. Chốt bản mới lưu hai phần 3.000 và 2.000, tổng 303.000.000 VND. Hai lần chốt đồng thời trên yêu cầu mới trả cùng ID và chỉ ghi một `ORDER_ACCEPTED` |
+
+Để trình diễn, chạy `npm test` và xem nhóm **5.000 cốc cho hai xưởng**. Mỗi lần chạy tạo yêu cầu riêng trong DB kiểm thử. Yêu cầu demo 3.000 cốc vẫn ở `BIDDING` với hai báo giá tối đa 2.000 chiếc mỗi xưởng.
 
 ## Phối hợp và chốt tuần
 
@@ -170,7 +182,7 @@ Chọn vai trò trong bảng để đến phần việc của mình. Đánh dấ
 BE1 phụ trách phần phiên và ảnh, BE2 phụ trách phần giao dịch trong `app.test.ts` và `docs/reference/http.md`. Báo nhau trước khi sửa hàm dùng chung. Khi đổi contract, cập nhật đồng thời phía gọi, phía xử lý, ví dụ và test liên quan.
 
 - [ ] **FE + BE1** — Đăng ký đại diện xưởng → điền hồ sơ, chọn chuyên môn và ảnh → gửi BQL → thấy hồ sơ chờ duyệt → tải lại vẫn thấy ảnh → đăng xuất mất quyền vào trang riêng. Đăng nhập lại để xác nhận phiên mới. Thử thêm khách hàng và BQL.
-- [ ] **BE2** — Trình diễn ca 5.000 cốc, giải thích ba trường hợp lỗi và cho thấy hai lần chốt hợp lệ đồng thời chỉ tạo một đơn.
+- [x] **BE2** — Đã chạy trên máy local và ghi [kết quả](#bàn-giao-be2) cho ca 5.000 cốc, giải thích ba trường hợp lỗi và cho thấy hai lần chốt hợp lệ đồng thời chỉ tạo một đơn.
 - [ ] **Cả ba** — Từng người chạy `npm run db:test:prepare` rồi `npm run check` trên máy mình. Ghi kết quả cho từng mã việc. Nếu còn lỗi chặn, để trống ô tương ứng và ghi người xử lý, bước tái hiện, ảnh hưởng.
 
 **Mẫu bàn giao** — `Mã việc | Đã làm | Cách kiểm tra và kết quả | Ảnh hoặc commit nếu có | Lỗi còn mở và người xử lý`. Không đưa `.env`, mật khẩu, cookie, token, dữ liệu local hay tệp sinh tự động vào Git.

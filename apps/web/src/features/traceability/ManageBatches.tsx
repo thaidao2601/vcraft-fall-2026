@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import type { Page, BatchView, ProductView, OrderView, MilestoneView } from '@vcraft/contracts';
+import type {
+  Page,
+  BatchView,
+  TraceView,
+  ProductView,
+  OrderView,
+  MilestoneView,
+} from '@vcraft/contracts';
 import { useAuth } from '../identity/Auth';
 import { useResource } from '../../ui/hooks';
 import { api, collectImages, field, date } from '../../http';
@@ -30,7 +37,7 @@ export function BatchManager() {
   const [page, setPage] = useState(1);
   const [productQuery, setProductQuery] = useState('');
   const r = useResource<Page<BatchView>>(`/api/batches?page=${page}`);
-  const selected = useResource<BatchView>(
+  const selected = useResource<TraceView>(
     params.get('ma') ? `/api/trace/${params.get('ma')}` : null,
   );
   const products = useResource<Page<ProductView>>(

@@ -6,11 +6,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import type {
   Actor,
+  AcceptanceInput,
+  BidInput,
   RequestView,
   OrderView,
   WorkshopView,
   ProductView,
   BatchView,
+  TraceView,
   Page,
   CancellationView,
 } from '@vcraft/contracts';
@@ -145,7 +148,9 @@ test(
     const otherCategory = await instance.db.category.create({
       data: { name: `Lụa kiểm thử ${suffix}` },
     });
-    const deadline = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const calendar = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+    const dateFromNow = (days: number) => calendar.format(new Date(Date.now() + days * 86400000));
+    const deadline = dateFromNow(30);
     const photoA = await a.image(),
       photoB = await b.image(),
       photoC = await pending.image();
@@ -285,46 +290,189 @@ test(
       await buyer.call(`/quote-requests/${r.id}/send`, 'POST');
       return r.id;
     }
-    async function bid(
-      client: Client,
-      requestId: string,
-      offeredQuantity = 150,
-      expectedRevisionId: string | null = null,
-    ) {
-      return client.call(`/quote-requests/${requestId}/bid`, 'PUT', {
-        unitPriceVnd: '60000',
-        offeredQuantity,
-        promisedDate: deadline,
-        note: 'Cam kết kiểm thử.',
-        expectedRevisionId,
-      });
-    }
-    const selection = (r: RequestView, amounts: number[]) => ({
-      selections: r.bids.map((bid, index) => ({
-        bidId: bid.id,
-        bidRevisionId: bid.currentRevision!.id,
-        quantity: amounts[index]!,
-      })),
+    const offerBody = (offeredQuantity: number, changes?: Partial<BidInput>): BidInput => ({
+      unitPriceVnd: '60000',
+      offeredQuantity,
+      promisedDate: deadline,
+      note: 'Cam kết kiểm thử.',
+      expectedRevisionId: null,
+      ...changes,
     });
+    const bid = (client: Client, requestId: string, quantity = 150, changes?: Partial<BidInput>) =>
+      client.call<{ id: string }>(
+        `/quote-requests/${requestId}/bid`,
+        'PUT',
+        offerBody(quantity, changes),
+      );
+    const workshopA = a.actor!.workshopId!;
+    const workshopB = b.actor!.workshopId!;
+    const selection = (r: RequestView, amounts: Record<string, number>): AcceptanceInput => ({
+      selections: Object.entries(amounts).map(([workshopId, quantity]) => {
+        const offer = r.bids.find((item) => item.workshopId === workshopId);
+        assert.ok(offer?.currentRevision);
+        return { bidId: offer.id, bidRevisionId: offer.currentRevision.id, quantity };
+      }),
+    });
+    await t.test('5.000 cốc cho hai xưởng', async (cups) => {
+      const split = { [workshopA]: 3000, [workshopB]: 2000 };
+      async function openForBids() {
+        const id = await sentRequest(5000);
+        const invitations = await instance.db.quoteInvitation.findMany({
+          where: { requestId: id },
+        });
+        assert.deepEqual(
+          invitations.map((i) => i.workshopId).sort(),
+          [workshopA, workshopB].sort(),
+        );
+        await bid(a, id, 3000);
+        await bid(b, id, 2000);
+        return buyer.call<RequestView>(`/quote-requests/${id}`);
+      }
+      const before = await openForBids();
+      const requestId = before.id;
+      const path = `/quote-requests/${requestId}`;
+      async function rejectChoice(body: AcceptanceInput, status: number, code: string) {
+        const { error } = await buyer.call<{ error: { code: string } }>(
+          path + '/accept',
+          'POST',
+          body,
+          status,
+        );
+        assert.equal(error.code, code);
+        const request = await instance.db.quoteRequest.findUniqueOrThrow({
+          where: { id: requestId },
+          select: { status: true, order: true },
+        });
+        assert.deepEqual(request, { status: 'BIDDING', order: null });
+        assert.equal(
+          await instance.db.allocation.count({
+            where: { bidRevision: { bid: { requestId } } },
+          }),
+          0,
+        );
+        assert.equal(
+          await instance.db.auditEvent.count({
+            where: { requestId, action: 'REQUEST_ACCEPTED' },
+          }),
+          0,
+        );
+      }
+
+      await cups.test('2.999 + 2.000 → 422 INVALID_ALLOCATION', async () => {
+        await rejectChoice(
+          selection(before, { [workshopA]: 2999, [workshopB]: 2000 }),
+          422,
+          'INVALID_ALLOCATION',
+        );
+      });
+      await cups.test('3.001 + 1.999 → 422 CAPACITY_EXCEEDED', async () => {
+        await rejectChoice(
+          selection(before, { [workshopA]: 3001, [workshopB]: 1999 }),
+          422,
+          'CAPACITY_EXCEEDED',
+        );
+      });
+      const old = before.bids.find((item) => item.workshopId === workshopA)!;
+      const revised = await bid(a, requestId, 3000, {
+        expectedRevisionId: old.currentRevision!.id,
+        unitPriceVnd: '61000',
+      });
+      await cups.test('A đổi giá, khách vẫn chọn phiên bản cũ → 409 BID_CHANGED', async () => {
+        await rejectChoice(selection(before, split), 409, 'BID_CHANGED');
+      });
+      await cups.test('3.000 + 2.000 lưu đúng phiên bản, giá và hồ sơ từng xưởng', async () => {
+        const fresh = await buyer.call<RequestView>(path);
+        const current = fresh.bids.find((item) => item.id === old.id)!;
+        assert.equal(current.currentRevision!.id, revised.id);
+        assert.notEqual(revised.id, old.currentRevision!.id);
+        assert.deepEqual(
+          current.revisions.map((r) => r.unitPriceVnd),
+          ['61000', '60000'],
+        );
+        const accepted = await buyer.call<OrderView>(
+          path + '/accept',
+          'POST',
+          selection(fresh, split),
+        );
+        assert.equal(accepted.status, 'ACCEPTED');
+        assert.equal(accepted.request.orderId, accepted.id);
+        assert.equal(accepted.totalPriceVnd, '303000000');
+        assert.equal(accepted.allocations.length, 2);
+        const saved = await instance.db.order.findUniqueOrThrow({
+          where: { requestId },
+          include: {
+            allocations: {
+              include: { bidRevision: { include: { bid: true } }, acceptedProfile: true },
+            },
+          },
+        });
+        assert.equal(saved.id, accepted.id);
+        assert.equal(saved.totalPriceVnd.toString(), accepted.totalPriceVnd);
+        assert.equal(saved.allocations.length, 2);
+        for (const [workshopId, quantity] of Object.entries(split)) {
+          const part = saved.allocations.find((item) => item.workshopId === workshopId)!;
+          const offer = fresh.bids.find((item) => item.workshopId === workshopId)!;
+          const view = accepted.allocations.find((item) => item.workshopId === workshopId)!;
+          assert.equal(part.quantity, quantity);
+          assert.equal(view.quantity, quantity);
+          assert.equal(part.bidRevision.bid.requestId, requestId);
+          assert.equal(part.bidRevision.bid.workshopId, workshopId);
+          assert.equal(part.bidRevision.id, offer.currentRevision!.id);
+          assert.equal(
+            part.bidRevision.unitPriceVnd.toString(),
+            workshopId === workshopA ? '61000' : '60000',
+          );
+          assert.equal(part.acceptedProfile.workshopId, workshopId);
+          assert.equal(part.acceptedProfile.status, 'APPROVED');
+          assert.equal(view.bidRevision.bidId, offer.id);
+          assert.deepEqual(view.bidRevision, offer.currentRevision);
+        }
+      });
+      await cups.test(
+        'Hai lần chốt đồng thời trên yêu cầu mới → một đơn, một ORDER_ACCEPTED',
+        async () => {
+          const request = await openForBids();
+          assert.equal(request.orderId, null);
+          const choice = selection(request, split);
+          const accept = () =>
+            buyer.call<OrderView>(`/quote-requests/${request.id}/accept`, 'POST', choice);
+          const [first, second] = await Promise.all([accept(), accept()]);
+          assert.equal(first.id, second.id);
+          const orders = await instance.db.order.findMany({
+            where: { requestId: request.id },
+            select: { id: true, allocations: { select: { workshopId: true, quantity: true } } },
+          });
+          assert.equal(orders.length, 1);
+          assert.equal(orders[0]!.id, first.id);
+          assert.equal(orders[0]!.allocations.length, 2);
+          assert.deepEqual(
+            Object.fromEntries(orders[0]!.allocations.map((p) => [p.workshopId, p.quantity])),
+            split,
+          );
+          assert.equal(
+            await instance.db.auditEvent.count({
+              where: { orderId: first.id, action: 'ORDER_ACCEPTED' },
+            }),
+            1,
+          );
+        },
+      );
+    });
+
     let order: OrderView;
     await t.test(
       'Báo giá riêng, phiên bản, giới hạn từng xưởng và hai lần chốt đồng thời',
       async () => {
         const id = await sentRequest();
         await outsider.call(`/quote-requests/${id}`, 'GET', undefined, 404);
-        await pending.call(
-          `/quote-requests/${id}/bid`,
-          'PUT',
-          {
-            unitPriceVnd: '50000',
-            offeredQuantity: 200,
-            promisedDate: deadline,
-            note: '',
-            expectedRevisionId: null,
-          },
-          404,
-        );
-        await bid(a, id);
+        const bidPath = `/quote-requests/${id}/bid`;
+        const denied = await pending.call(bidPath, 'PUT', offerBody(200), 404);
+        assert.equal(denied.error.code, 'NOT_FOUND');
+        for (const promisedDate of [dateFromNow(-1), dateFromNow(31)]) {
+          const invalid = await a.call(bidPath, 'PUT', offerBody(150, { promisedDate }), 422);
+          assert.equal(invalid.error.code, 'DATE_INVALID');
+        }
+        await bid(a, id, 150, { promisedDate: dateFromNow(0) });
         await bid(b, id);
         const before = await buyer.call<RequestView>(`/quote-requests/${id}`);
         assert.equal((await a.call<RequestView>(`/quote-requests/${id}`)).bids.length, 1);
@@ -335,33 +483,29 @@ test(
           { ...before, expectedVersion: before.version },
           409,
         );
-        const aBid = before.bids.find((x) => x.workshopId === a.actor!.workshopId)!;
-        await bid(a, id, 180, aBid.currentRevision!.id);
+        const aBid = before.bids.find((x) => x.workshopId === workshopA)!;
+        const edit = { expectedRevisionId: aBid.currentRevision!.id };
+        await bid(a, id, 180, edit);
+        const stale = await a.call(bidPath, 'PUT', offerBody(200, edit), 409);
+        assert.equal(stale.error.code, 'BID_CHANGED');
+        const halves = { [workshopA]: 100, [workshopB]: 100 };
+        await buyer.call(`/quote-requests/${id}/accept`, 'POST', selection(before, halves), 409);
+        const fresh = await buyer.call<RequestView>(`/quote-requests/${id}`);
         await buyer.call(
           `/quote-requests/${id}/accept`,
           'POST',
-          selection(before, [100, 100]),
-          409,
+          selection(fresh, { [workshopA]: 101, [workshopB]: 100 }),
+          422,
         );
-        const fresh = await buyer.call<RequestView>(`/quote-requests/${id}`);
-        await buyer.call(`/quote-requests/${id}/accept`, 'POST', selection(fresh, [101, 100]), 422);
-        const cap = fresh.bids.map((bid) => ({
-          bidId: bid.id,
-          bidRevisionId: bid.currentRevision!.id,
-          quantity: bid.workshopId === a.actor!.workshopId ? 190 : 10,
-        }));
-        await buyer.call(`/quote-requests/${id}/accept`, 'POST', { selections: cap }, 422);
+        await buyer.call(
+          `/quote-requests/${id}/accept`,
+          'POST',
+          selection(fresh, { [workshopA]: 190, [workshopB]: 10 }),
+          422,
+        );
         const accepted = await Promise.all([
-          buyer.call<OrderView>(
-            `/quote-requests/${id}/accept`,
-            'POST',
-            selection(fresh, [100, 100]),
-          ),
-          buyer.call<OrderView>(
-            `/quote-requests/${id}/accept`,
-            'POST',
-            selection(fresh, [100, 100]),
-          ),
+          buyer.call<OrderView>(`/quote-requests/${id}/accept`, 'POST', selection(fresh, halves)),
+          buyer.call<OrderView>(`/quote-requests/${id}/accept`, 'POST', selection(fresh, halves)),
         ]);
         assert.equal(accepted[0]!.id, accepted[1]!.id);
         order = accepted[0]!;
@@ -373,7 +517,7 @@ test(
           1,
         );
         assert.equal(order.totalPriceVnd, '12000000');
-        const changedChoice = selection(fresh, [100, 100]);
+        const changedChoice = selection(fresh, halves);
         changedChoice.selections[0]!.bidId = crypto.randomUUID();
         await buyer.call(`/quote-requests/${id}/accept`, 'POST', changedChoice, 409);
         await outsider.call(`/orders/${order.id}`, 'GET', undefined, 404);
@@ -399,6 +543,81 @@ test(
         assert.equal(
           (await buyer.call<RequestView>(`/quote-requests/${draft.id}`)).status,
           'DRAFT',
+        );
+      },
+    );
+    await t.test(
+      'PostgreSQL chặn đơn trùng, sai khóa ngoại và Hold/hủy thiếu hoặc thừa đích',
+      async () => {
+        const { db } = instance;
+        const reason = 'Kiểm tra ràng buộc của PostgreSQL.';
+        await assert.rejects(
+          db.order.create({
+            data: { requestId: order.request.id, buyerId: order.buyerId, totalPriceVnd: '1' },
+          }),
+          { code: 'P2002' },
+        );
+        await assert.rejects(
+          db.hold.create({
+            data: { reason, createdBy: admin.actor!.id, orderId: crypto.randomUUID() },
+          }),
+          { code: 'P2003' },
+        );
+        for (const target of [{}, { orderId: order.id, allocationId: order.allocations[0]!.id }]) {
+          await assert.rejects(
+            db.hold.create({
+              data: { ...target, reason, createdBy: admin.actor!.id },
+            }),
+            /hold_one_target/,
+          );
+          await assert.rejects(
+            db.cancellationRequest.create({
+              data: { ...target, reason, requesterId: buyer.actor!.id },
+            }),
+            /cancellation_one_target/,
+          );
+        }
+      },
+    );
+    await t.test(
+      'Dừng yêu cầu chặn chào giá, đề nghị hủy chỉ có hiệu lực khi BQL duyệt',
+      async () => {
+        const id = await sentRequest(10);
+        const target = { kind: 'request', id };
+        const reason = 'Kiểm tra lại quy cách trước khi thực hiện.';
+        const hold = await admin.call<{ id: string }>('/holds', 'POST', { target, reason }, 201);
+        const held = await buyer.call<RequestView>(`/quote-requests/${id}`);
+        assert.equal(held.holds[0]!.requestId, id);
+        assert.equal(held.holds[0]!.orderId, null);
+        assert.equal(held.holds[0]!.allocationId, null);
+        assert.equal(
+          (await admin.call('/holds', 'POST', { target, reason }, 409)).error.code,
+          'ALREADY_HELD',
+        );
+        const blocked = await a.call(`/quote-requests/${id}/bid`, 'PUT', offerBody(10), 409);
+        assert.equal(blocked.error.code, 'TRADE_HELD');
+        const cancellation = await buyer.call<{ id: string }>(
+          '/cancellation-requests',
+          'POST',
+          { target, reason },
+          201,
+        );
+        assert.equal(
+          (await buyer.call('/cancellation-requests', 'POST', { target, reason }, 409)).error.code,
+          'CANCELLATION_PENDING',
+        );
+        const pending = await buyer.call<RequestView>(`/quote-requests/${id}`);
+        assert.equal(pending.status, 'SENT');
+        assert.equal(pending.cancellations[0]!.status, 'PENDING');
+        await admin.call(`/cancellation-requests/${cancellation.id}/resolve`, 'POST', {
+          approved: true,
+          reason,
+        });
+        const cancelled = await buyer.call<RequestView>(`/quote-requests/${id}`);
+        assert.equal(cancelled.status, 'CANCELLED');
+        assert.equal(cancelled.holds.length, 0);
+        assert.ok(
+          (await instance.db.hold.findUniqueOrThrow({ where: { id: hold.id } })).releasedAt,
         );
       },
     );
@@ -431,8 +650,8 @@ test(
     await t.test(
       'Dừng riêng/toàn đơn, đủ lô mới bàn giao, nhận một phần và BQL xét hủy phần còn lại',
       async () => {
-        const aa = order.allocations.find((x) => x.workshopId === a.actor!.workshopId)!;
-        const ab = order.allocations.find((x) => x.workshopId === b.actor!.workshopId)!;
+        const aa = order.allocations.find((x) => x.workshopId === workshopA)!;
+        const ab = order.allocations.find((x) => x.workshopId === workshopB)!;
         const hold = await admin.call<{ id: string }>(
           '/holds',
           'POST',
@@ -471,7 +690,39 @@ test(
           { name: 'Lô quá số lượng', productId: pa.id, allocationId: aa.id, quantity: 101 },
           422,
         );
-        const batchA = await evidence(a, aa.id, pa.id, photoA);
+        await b.call(
+          '/batches',
+          'POST',
+          {
+            name: 'Lô sai xưởng',
+            productId: pb.id,
+            allocationId: aa.id,
+            quantity: 1,
+          },
+          404,
+        );
+        const batchA = await evidence(a, aa.id, pa.id, photoA, 40);
+        const incomplete = await a.call(`/allocations/${aa.id}/handover`, 'POST', undefined, 422);
+        assert.equal(incomplete.error.code, 'BATCH_QUANTITY_MISMATCH');
+        const secondBatch = await evidence(a, aa.id, pa.id, photoA, 60);
+        assert.notEqual(batchA.publicCode, secondBatch.publicCode);
+        const batches = await instance.db.productionBatch.findMany({
+          where: { allocationId: aa.id },
+          include: { originProfile: true, product: true, milestones: true },
+        });
+        assert.equal(batches.length, 2);
+        assert.equal(
+          batches.reduce((sum, batch) => sum + batch.quantity, 0),
+          aa.quantity,
+        );
+        for (const batch of batches) {
+          assert.equal(batch.workshopId, workshopA);
+          assert.equal(batch.product.workshopId, workshopA);
+          assert.equal(batch.originProfile.workshopId, workshopA);
+          assert.equal(batch.originProfile.status, 'APPROVED');
+          assert.deepEqual(batch.originProfile.payload, batchA.originProfile);
+          assert.deepEqual(batch.milestones[0]!.photoIds, [photoA]);
+        }
         await a.call(`/allocations/${ab.id}/handover`, 'POST', undefined, 404);
         await a.call(`/allocations/${aa.id}/handover`, 'POST');
         await buyer.call(`/allocations/${aa.id}/receive`, 'POST');
@@ -512,13 +763,18 @@ test(
           409,
         );
         await buyer.call(`/allocations/${ab.id}/receive`, 'POST', undefined, 409);
-        const publicBatch = await anon.call<BatchView & { publicUrl: string }>(
-          `/trace/${batchA.publicCode}`,
-        );
-        assert.ok(
-          !('allocationId' in publicBatch) &&
-            !('history' in publicBatch) &&
-            !('buyerId' in publicBatch),
+        const tracePath = `/trace/${batchA.publicCode}`;
+        const publicBatch = await anon.call<TraceView>(tracePath);
+        const ownerTrace = await a.call<TraceView>(tracePath);
+        const { allocationId, history, ...publicFields } = ownerTrace;
+        assert.equal(allocationId, aa.id);
+        assert.ok(history?.some((item) => item.action === 'MILESTONE_ADDED'));
+        assert.deepEqual(publicBatch, publicFields);
+        assert.deepEqual(await b.call<TraceView>(tracePath), publicBatch);
+        assert.deepEqual(await buyer.call<TraceView>(tracePath), publicBatch);
+        assert.doesNotMatch(
+          JSON.stringify(publicBatch),
+          /"(buyerId|buyer|orderId|allocationId|history|unitPriceVnd|totalPriceVnd)":/,
         );
         assert.equal(
           publicBatch.publicUrl,
@@ -526,11 +782,9 @@ test(
         );
         const png = await anon.call<Buffer>(`/trace/${batchA.publicCode}/qr`);
         assert.equal(png.subarray(1, 4).toString(), 'PNG');
-        assert.equal(
-          (await anon.call<Page<BatchView>>(`/products/${pa.id}/batches`)).items[0]!.publicCode,
-          batchA.publicCode,
-        );
-        const ownerTrace = await a.call<BatchView>(`/trace/${batchA.publicCode}`);
+        const listed = await anon.call<Page<BatchView>>(`/products/${pa.id}/batches`);
+        assert.ok(listed.items.some((item) => item.publicCode === batchA.publicCode));
+        assert.ok(listed.items.every((item) => !('allocationId' in item) && !('history' in item)));
         const m = ownerTrace.milestones[0]!;
         await a.call(`/batches/${batchA.id}/milestones/${m.id}`, 'PUT', {
           title: 'Hoàn thiện cập nhật',
@@ -541,7 +795,7 @@ test(
           reason: 'Bổ sung nội dung nhật ký sau khi đối soát.',
         });
         assert.equal(
-          (await anon.call<BatchView>(`/trace/${batchA.publicCode}`)).milestones[0]!.title,
+          (await anon.call<TraceView>(tracePath)).milestones[0]!.title,
           'Hoàn thiện cập nhật',
         );
         await admin.call(`/batches/${batchA.id}/inspect`, 'POST', {
@@ -549,7 +803,7 @@ test(
           result: 'OK',
         });
         assert.ok(
-          (await a.call<BatchView>(`/trace/${batchA.publicCode}`)).history!.some(
+          (await a.call<TraceView>(tracePath)).history!.some(
             (e) => e.action === 'INSPECTION_RECORDED',
           ),
         );
@@ -560,13 +814,18 @@ test(
       await bid(a, id, 100);
       await a.call(`/quote-requests/${id}/bid`, 'DELETE');
       let r = await buyer.call<RequestView>(`/quote-requests/${id}`);
-      await buyer.call(`/quote-requests/${id}/accept`, 'POST', selection(r, [100]), 409);
-      await bid(a, id, 100, r.bids[0]!.currentRevision!.id);
+      await buyer.call(
+        `/quote-requests/${id}/accept`,
+        'POST',
+        selection(r, { [workshopA]: 100 }),
+        409,
+      );
+      await bid(a, id, 100, { expectedRevisionId: r.bids[0]!.currentRevision!.id });
       r = await buyer.call(`/quote-requests/${id}`);
       const o = await buyer.call<OrderView>(
         `/quote-requests/${id}/accept`,
         'POST',
-        selection(r, [100]),
+        selection(r, { [workshopA]: 100 }),
       );
       await buyer.call(
         '/trade-flags',
@@ -643,7 +902,7 @@ test(
           buyer.call<OrderView | { error: unknown }>(
             `/quote-requests/${id}/accept`,
             'POST',
-            selection(r, [100]),
+            selection(r, { [workshopA]: 100 }),
             [200, 409],
           ),
           a.call(
@@ -672,7 +931,7 @@ test(
           buyer.call(
             `/quote-requests/${heldId}/accept`,
             'POST',
-            selection(heldRequest, [100]),
+            selection(heldRequest, { [workshopA]: 100 }),
             [200, 409],
           ),
           admin.call(
@@ -692,7 +951,7 @@ test(
         const o = await buyer.call<OrderView>(
           `/quote-requests/${cancelId}/accept`,
           'POST',
-          selection(cancelR, [100]),
+          selection(cancelR, { [workshopA]: 100 }),
         );
         const alloc = o.allocations[0]!;
         await a.call(`/allocations/${alloc.id}/start`, 'POST');

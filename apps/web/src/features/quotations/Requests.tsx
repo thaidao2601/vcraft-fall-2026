@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import type { Page, RequestView, ProductView, OrderView } from '@vcraft/contracts';
+import type {
+  Page,
+  RequestView,
+  ProductView,
+  OrderView,
+  RequestInput,
+  BidInput,
+  AcceptanceInput,
+} from '@vcraft/contracts';
 import { api, collectImages, field, money, date } from '../../http';
 import { useResource } from '../../ui/hooks';
 import {
@@ -137,7 +145,7 @@ export function RequestComposer() {
               deliveryDeadline: field(f, 'deliveryDeadline'),
               photoIds: await collectImages(f, 'photos'),
               ...(q ? { expectedVersion: q.version } : {}),
-            };
+            } satisfies RequestInput;
             const result = await api<{ id: string }>(
               id ? `/api/quote-requests/${id}` : '/api/quote-requests',
               { method: id ? 'PUT' : 'POST', body },
@@ -368,7 +376,7 @@ export function RequestDetail() {
                                   bidRevisionId: b.currentRevision!.id,
                                   quantity: amounts[b.id],
                                 })),
-                            },
+                            } satisfies AcceptanceInput,
                           });
                           navigate(`/don-hang/${order.id}`);
                         }}
@@ -414,7 +422,7 @@ export function RequestDetail() {
                         promisedDate: field(f, 'promisedDate'),
                         note: field(f, 'note'),
                         expectedRevisionId: ownBid?.currentRevision?.id ?? null,
-                      },
+                      } satisfies BidInput,
                     });
                     r.reload();
                   }}

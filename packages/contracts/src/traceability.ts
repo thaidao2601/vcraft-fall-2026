@@ -41,5 +41,9 @@ export interface BatchView {
   originProfile: Profile;
   product: { id: string; name: string };
   milestones: MilestoneView[];
+}
+
+export interface TraceView extends BatchView {
+  publicUrl: string;
   history?: AuditView[];
 }

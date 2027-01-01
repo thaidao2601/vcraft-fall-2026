@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import type { BatchView } from '@vcraft/contracts';
+import type { TraceView } from '@vcraft/contracts';
 import { useResource } from '../../ui/hooks';
 import { date } from '../../http';
 import { Photo } from '../../ui/Photo';
@@ -7,7 +7,7 @@ import { PageTitle, Loading, ErrorBox, History, Empty } from '../../ui/forms';
 import { useAuth } from '../identity/Auth';
 export function TracePage() {
   const { code } = useParams();
-  const r = useResource<BatchView & { publicUrl: string }>(`/api/trace/${code}`);
+  const r = useResource<TraceView>(`/api/trace/${code}`);
   const { actor } = useAuth();
   const b = r.data;
   return (
