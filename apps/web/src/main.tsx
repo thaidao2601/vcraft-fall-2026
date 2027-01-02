@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
-import { AuthProvider, AuthPage, RequireAuth, useAuth } from './features/identity/Auth';
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
+import { AuthProvider, AuthPage, RequireAuth } from './features/identity/Auth';
 import { Layout, WorkspaceLayout } from './ui/Layout';
 import { Home } from './features/catalog/Home';
 import { CatalogPage, ProductPage } from './features/catalog/PublicCatalog';
@@ -20,21 +20,6 @@ import {
 } from './features/quotations/Orders';
 import './styles.css';
 
-function WorkspaceHome() {
-  const { actor } = useAuth();
-  return (
-    <Navigate
-      replace
-      to={
-        actor?.role === 'ADMIN'
-          ? '/khong-gian/duyet'
-          : actor?.role === 'ARTISAN'
-            ? '/khong-gian/ho-so'
-            : '/khong-gian/yeu-cau'
-      }
-    />
-  );
-}
 createRoot(document.getElementById('root')!).render(
   <BrowserRouter>
     <AuthProvider>
@@ -56,7 +41,6 @@ createRoot(document.getElementById('root')!).render(
             <Route path="yeu-cau/:id" element={<RequestDetail />} />
             <Route path="don-hang/:id" element={<OrderDetail />} />
             <Route path="khong-gian" element={<WorkspaceLayout />}>
-              <Route index element={<WorkspaceHome />} />
               <Route path="ho-so" element={<WorkshopProfilePage />} />
               <Route path="duyet" element={<ReviewProfilesPage />} />
               <Route path="san-pham" element={<ProductManager />} />
