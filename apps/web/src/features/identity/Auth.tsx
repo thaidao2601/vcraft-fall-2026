@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Actor } from '@vcraft/contracts';
-import { api, field } from '../../http';
-import { Link, Navigate, Outlet, useNavigate, useSearchParams } from 'react-router-dom';
-import { ActionForm, Input, Select, ErrorBox, Loading } from '../../ui/forms';
+import { loginInput, registerInput, type Actor } from '@vcraft/contracts';
+import { api, ApiError, field, FieldErrors } from '../../http';
+import { Link, Navigate, Outlet, useSearchParams } from 'react-router-dom';
+import { ActionForm, Input, Select, ErrorBox, Loading, invalidFields } from '../../ui/forms';
 
 interface Session {
   actor: Actor | null;
@@ -29,72 +29,100 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         actor,
         loading,
-        setActor,
+        setActor(user) {
+          setActor(user);
+          setError('');
+        },
         async logout() {
           await api('/api/auth/logout', { method: 'POST' });
           setActor(null);
-          await api('/api/auth/session');
         },
       }}
     >
       {error && (
         <div className="connection-error">
           <ErrorBox error={error} />
+          <button className="button secondary" onClick={() => window.location.reload()}>
+            Tải lại trang
+          </button>
         </div>
       )}
       {children}
     </Auth.Provider>
   );
 }
+
 export function AuthPage() {
   const { actor, loading, setActor } = useAuth();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [register, setRegister] = useState(params.get('dang-ky') === '1');
-  if (loading) return <Loading />;
+  const register = params.get('dang-ky') === '1';
+  const messages = {
+    name: 'Nhập họ tên từ 2 đến 160 ký tự.',
+    role: 'Chọn khách hàng hoặc đại diện xưởng.',
+    email: 'Nhập email hợp lệ, ví dụ ten@vidu.vn.',
+    password: register ? 'Nhập mật khẩu từ 10 đến 128 ký tự.' : 'Nhập mật khẩu của bạn.',
+  };
+
+  async function authenticate(form: FormData) {
+    const input = (register ? registerInput : loginInput).safeParse({
+      name: field(form, 'name'),
+      role: field(form, 'role'),
+      email: field(form, 'email').trim(),
+      password: field(form, 'password'),
+    });
+    if (!input.success)
+      throw invalidFields(
+        input.error.issues.map((issue) => String(issue.path[0])),
+        messages,
+      );
+    try {
+      const result = await api<Session>(register ? '/api/auth/register' : '/api/auth/login', {
+        method: 'POST',
+        body: input.data,
+      });
+      if (!result.actor) throw new Error('Không xác định được tài khoản. Vui lòng thử lại.');
+      setActor(result.actor);
+    } catch (error) {
+      if (register && error instanceof ApiError && error.code === 'CONFLICT') {
+        throw new FieldErrors({
+          email: 'Email đã được đăng ký. Hãy đăng nhập hoặc dùng email khác.',
+        });
+      }
+      throw error;
+    }
+  }
+
+  if (loading) return <Loading>Đang kiểm tra phiên đăng nhập…</Loading>;
   if (actor) return <Navigate to="/khong-gian" replace />;
   return (
     <div className="auth-shell">
       <aside className="auth-story">
-        <span className="eyebrow">vCraft · BÁT TRÀNG</span>
-        <h1>
+        <h2>
           Mỗi bàn tay,
           <br />
           một câu chuyện.
-        </h1>
-        <p>Kết nối với những người giữ lửa nghề. Theo dấu một sản phẩm, từ đất đến tay bạn.</p>
-        <div className="pottery-mark" aria-hidden="true">
-          ◒
-        </div>
+        </h2>
+        <p>Gặp gỡ những người làm gốm Bát Tràng qua từng dáng bình, nét vẽ và màu men.</p>
       </aside>
       <section className="auth-panel">
-        <span className="eyebrow">CHÀO MỪNG BẠN</span>
-        <h2>{register ? 'Bắt đầu cùng vCraft' : 'Trở lại làng nghề'}</h2>
-        <p className="muted">
-          {register
-            ? 'Tài khoản xưởng cần BQL duyệt hồ sơ trước khi hoạt động.'
-            : 'Đăng nhập để theo dõi những câu chuyện và phần việc của bạn.'}
+        <h1>{register ? 'Tạo tài khoản' : 'Đăng nhập'}</h1>
+        <p className="auth-switch">
+          {register ? 'Đã có tài khoản? ' : 'Chưa có tài khoản? '}
+          <Link className="text-link" to={register ? '/dang-nhap' : '/dang-nhap?dang-ky=1'}>
+            {register ? 'Đăng nhập' : 'Đăng ký'}
+          </Link>
         </p>
         <ActionForm
           key={String(register)}
-          onSave={async (f) => {
-            const result = await api<Session>(`/api/auth/${register ? 'register' : 'login'}`, {
-              method: 'POST',
-              body: {
-                email: field(f, 'email'),
-                password: field(f, 'password'),
-                ...(register ? { name: field(f, 'name'), role: field(f, 'role') } : {}),
-              },
-            });
-            setActor(result.actor);
-            navigate('/khong-gian');
-          }}
+          fieldMessages={messages}
+          busyLabel={register ? 'Đang tạo tài khoản…' : 'Đang đăng nhập…'}
+          onSave={authenticate}
         >
           {register && (
             <>
               <Input
                 name="name"
-                label="Tên của bạn"
+                label="Họ và tên"
                 required
                 minLength={2}
                 maxLength={160}
@@ -102,7 +130,8 @@ export function AuthPage() {
               />
               <Select
                 name="role"
-                label="Bạn tham gia với vai trò"
+                label="Vai trò"
+                required
                 defaultValue={params.get('loai') === 'xuong' ? 'ARTISAN' : 'BUYER'}
               >
                 <option value="BUYER">Khách hàng</option>
@@ -118,20 +147,17 @@ export function AuthPage() {
             autoComplete={register ? 'new-password' : 'current-password'}
             minLength={register ? 10 : 1}
             maxLength={128}
+            hint={register ? 'Dùng từ 10 đến 128 ký tự.' : undefined}
             required
           />
           <button className="button full">{register ? 'Tạo tài khoản' : 'Đăng nhập'}</button>
         </ActionForm>
-        <button
-          type="button"
-          className="text-button auth-switch"
-          onClick={() => setRegister(!register)}
-        >
-          {register ? 'Đã có tài khoản? Đăng nhập' : 'Chưa có tài khoản? Đăng ký'}
-        </button>
-        <Link className="muted back-link" to="/">
-          ← Trở về triển lãm
-        </Link>
+        {register && (
+          <p className="muted">
+            Đại diện xưởng cần gửi hồ sơ và được Ban quản lý duyệt trước khi đăng sản phẩm hoặc chào
+            giá.
+          </p>
+        )}
       </section>
     </div>
   );

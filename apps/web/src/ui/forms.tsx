@@ -1,13 +1,8 @@
-import {
-  useState,
-  type ReactNode,
-  type InputHTMLAttributes,
-  type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
-  type FormEvent,
-} from 'react';
+import { useState, type ReactNode, type FormEvent } from 'react';
 import { mediaUrl, labels, type AuditView } from '@vcraft/contracts';
-import { ApiError, date, dateTime, money } from '../http';
+import { ApiError, FieldErrors, date, dateTime, money } from '../http';
+import { ErrorsContext } from './fields';
+export { Input, Select, Textarea, ImageFields, useField } from './fields';
 
 export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null;
@@ -26,67 +21,58 @@ export function ErrorBox({ error }: { error: unknown }) {
     </div>
   );
 }
-export const Loading = () => (
-  <p className="loading" role="status">
-    Đang tải câu chuyện…
-  </p>
-);
+export function Loading({ children = 'Đang tải…' }: { children?: ReactNode }) {
+  return (
+    <p className="loading" role="status">
+      {children}
+    </p>
+  );
+}
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }
-export function Input({
-  label,
-  ...props
-}: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <input {...props} />
-    </label>
+
+// Dùng cùng nhãn tiếng Việt cho lỗi từ schema phía web và lỗi 422 từ API.
+export function invalidFields(names: string[], messages: Record<string, string>) {
+  return new FieldErrors(
+    Object.fromEntries(
+      names.map((name) => [name, messages[name] ?? 'Kiểm tra lại thông tin này.']),
+    ),
   );
 }
-export function Select({
-  label,
-  children,
-  ...props
-}: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <select {...props}>{children}</select>
-    </label>
-  );
-}
-export function Textarea({
-  label,
-  ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <textarea rows={4} {...props} />
-    </label>
-  );
-}
+
 export function ActionForm({
   onSave,
   children,
   reset = false,
   className = '',
+  busyLabel = 'Đang gửi…',
+  fieldMessages,
 }: {
   onSave: (f: FormData) => Promise<unknown>;
   children: ReactNode;
   reset?: boolean;
   className?: string;
+  busyLabel?: string;
+  fieldMessages?: Record<string, string>;
 }) {
   const [error, setError] = useState<unknown>(null);
+  const [fields, setFields] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = event.currentTarget;
+    const invalidImage = form.querySelector<HTMLInputElement>('input[type="file"]:invalid');
+    if (invalidImage) {
+      invalidImage.reportValidity();
+      return;
+    }
     const data = new FormData(form);
     setError(null);
+    setFields({});
     setDone(false);
     setBusy(true);
     try {
@@ -94,17 +80,45 @@ export function ActionForm({
       setDone(true);
       if (reset) form.reset();
     } catch (e) {
-      setError(e);
+      let problem = e;
+      if (e instanceof ApiError && e.fields && fieldMessages) {
+        const names = Object.keys(e.fields).map((key) => key.split('.')[0]);
+        problem =
+          names.length && names.every((name) => Object.hasOwn(fieldMessages, name))
+            ? invalidFields(names, fieldMessages)
+            : new Error(e.message);
+      }
+      if (problem instanceof FieldErrors) {
+        setFields(problem.fields);
+        requestAnimationFrame(() => {
+          form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+        });
+      } else {
+        setError(problem);
+      }
     } finally {
       setBusy(false);
     }
   }
   return (
-    <form className={`action-form ${className}`} onSubmit={submit}>
-      <fieldset disabled={busy}>{children}</fieldset>
+    <form
+      className={`action-form ${className}`}
+      onSubmit={submit}
+      aria-busy={busy}
+      noValidate={!!fieldMessages}
+      onChange={(event) => {
+        setError(null);
+        setDone(false);
+        const name = event.target.name?.replace(/Keep$/, '');
+        if (fields[name]) setFields({ ...fields, [name]: '' });
+      }}
+    >
+      <ErrorsContext.Provider value={fields}>
+        <fieldset disabled={busy}>{children}</fieldset>
+      </ErrorsContext.Provider>
       {busy && (
         <p role="status" className="muted">
-          Đang xử lý…
+          {busyLabel}
         </p>
       )}
       <ErrorBox error={error} />
@@ -114,39 +128,6 @@ export function ActionForm({
         </p>
       )}
     </form>
-  );
-}
-export function ImageFields({
-  name = 'photos',
-  label = 'Hình ảnh',
-  existing = [],
-}: {
-  name?: string;
-  label?: string;
-  existing?: string[];
-}) {
-  return (
-    <div className="field">
-      <label>
-        <span>{label}</span>
-        <input type="file" name={name} multiple accept="image/jpeg,image/png,image/webp" />
-      </label>
-      <small className="muted">
-        JPEG, PNG, WebP · tối đa 8 ảnh, 5 MB/ảnh. Ảnh được tối ưu trên máy chủ.
-      </small>
-      {!!existing.length && (
-        <div className="image-picker">
-          {existing.map((id) => (
-            <label key={id}>
-              <img src={mediaUrl(id, 'thumb')} alt="Ảnh hiện có" />
-              <span>
-                <input name={`${name}Keep`} value={id} type="checkbox" defaultChecked /> Giữ ảnh
-              </span>
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 export function Status({ value }: { value: string }) {
