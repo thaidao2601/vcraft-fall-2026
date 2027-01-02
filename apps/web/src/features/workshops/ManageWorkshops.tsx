@@ -1,4 +1,4 @@
-import type { WorkshopView, ProfileVersionView } from '@vcraft/contracts';
+import { profileInput, type WorkshopView, type ProfileVersionView } from '@vcraft/contracts';
 import { useResource } from '../../ui/hooks';
 import { api, collectImages, field } from '../../http';
 import {
@@ -13,9 +13,83 @@ import {
   Status,
   History,
   Empty,
+  invalidFields,
+  useField,
 } from '../../ui/forms';
 import { Photo } from '../../ui/Photo';
 import { useAuth } from '../identity/Auth';
+
+const profileDetails = profileInput.omit({ photoIds: true, certificateIds: true });
+const profileMessages = {
+  name: 'Nhập tên xưởng từ 2 đến 160 ký tự.',
+  representative: 'Nhập họ tên người đại diện từ 2 đến 160 ký tự.',
+  story: 'Kể về xưởng và gia đình bạn trong 20 đến 6.000 ký tự.',
+  address: 'Nhập địa chỉ xưởng từ 2 đến 160 ký tự.',
+  phone: 'Nhập số liên hệ từ 8 đến 30 ký tự.',
+  latitude: 'Nhập vĩ độ từ −90 đến 90.',
+  longitude: 'Nhập kinh độ từ −180 đến 180.',
+  categoryIds: 'Chọn từ 1 đến 12 chuyên môn sản xuất.',
+  photos: 'Chọn hoặc giữ ít nhất một ảnh xưởng.',
+};
+
+async function submitProfile(form: FormData, expectedVersion: number) {
+  const details = profileDetails.safeParse({
+    name: field(form, 'name'),
+    representative: field(form, 'representative'),
+    story: field(form, 'story'),
+    address: field(form, 'address'),
+    phone: field(form, 'phone'),
+    latitude: Number(field(form, 'latitude') || NaN),
+    longitude: Number(field(form, 'longitude') || NaN),
+    categoryIds: form.getAll('categoryIds'),
+  });
+  const hasPhoto =
+    form.has('photosKeep') || form.getAll('photos').some((f) => f instanceof File && f.name);
+  if (!details.success || !hasPhoto) {
+    const errors = details.error?.issues.map((issue) => String(issue.path[0])) ?? [];
+    if (!hasPhoto) errors.push('photos');
+    throw invalidFields(errors, profileMessages);
+  }
+  await api('/api/workshops/profiles', {
+    method: 'POST',
+    body: {
+      expectedVersion,
+      ...details.data,
+      photoIds: await collectImages(form, 'photos'),
+      certificateIds: await collectImages(form, 'certificates'),
+    },
+  });
+}
+
+function Specialties({
+  items,
+  selected,
+}: {
+  items: { id: string; name: string }[];
+  selected?: string[];
+}) {
+  const { attributes, message } = useField('categoryIds');
+  return (
+    <fieldset className="field">
+      <legend>Chuyên môn sản xuất (chọn ít nhất một)</legend>
+      <div className="checks">
+        {items.map((c) => (
+          <label key={c.id}>
+            <input
+              {...attributes}
+              type="checkbox"
+              name="categoryIds"
+              value={c.id}
+              defaultChecked={selected?.includes(c.id)}
+            />
+            {c.name}
+          </label>
+        ))}
+      </div>
+      {message}
+    </fieldset>
+  );
+}
 
 export function WorkshopProfilePage() {
   const { actor } = useAuth();
@@ -23,169 +97,168 @@ export function WorkshopProfilePage() {
   const cats = useResource<{ id: string; name: string }[]>('/api/categories');
   if (actor?.role !== 'ARTISAN') return <Empty>Trang này dành cho đại diện xưởng.</Empty>;
   const w = r.data;
-  const p = w?.profiles?.[0]?.payload ?? w?.profile;
+  const latest = w?.profiles?.[0];
+  const p = latest?.payload ?? w?.profile;
+  const pending = latest?.status === 'PENDING';
   return (
-    <>
+    <div className="workshop-profile">
       <PageTitle title="Hồ sơ xưởng">
-        <p>Hồ sơ mới hoặc thay đổi cần BQL duyệt. Bản đã duyệt vẫn công khai trong lúc chờ.</p>
+        <p>
+          Ban quản lý xét duyệt hồ sơ trước khi công bố. Bản đã duyệt vẫn hiển thị trong lúc chờ.
+        </p>
       </PageTitle>
-      <ErrorBox error={r.error || cats.error} />
-      {r.loading ? (
-        <Loading />
+      {r.loading || cats.loading ? (
+        <Loading>Đang tải hồ sơ và chuyên môn…</Loading>
+      ) : r.error || cats.error || !w || !cats.data?.length ? (
+        <>
+          <ErrorBox
+            error={r.error || cats.error || 'Chưa có dữ liệu xưởng hoặc chuyên môn để lập hồ sơ.'}
+          />
+          <button
+            className="button secondary"
+            onClick={() => {
+              r.reload();
+              cats.reload();
+            }}
+          >
+            Thử lại
+          </button>
+        </>
       ) : (
-        w && (
-          <>
-            <section className="panel">
-              <h2>{w.profile ? 'Hồ sơ đang hoạt động' : 'Hoàn thiện hồ sơ để bắt đầu'}</h2>
-              <p>
-                {w.profile
-                  ? w.profile.name
-                  : 'Bạn có thể gửi hồ sơ và ảnh. Sản phẩm/chào giá chỉ mở sau khi BQL duyệt.'}
+        <>
+          <section className="panel">
+            <div className="section-heading">
+              <h2>{p?.name ?? 'Thông tin xưởng'}</h2>
+              {latest && <Status value={latest.status} />}
+            </div>
+            {pending && (
+              <p className="pending-notice" role="status">
+                Ban quản lý đã nhận hồ sơ lần {latest.revision}. Gửi lại sẽ thay thế bản đang chờ
+                duyệt.
               </p>
-              <ActionForm
-                key={w.version}
-                onSave={async (f) => {
-                  await api('/api/workshops/profiles', {
-                    method: 'POST',
-                    body: {
-                      expectedVersion: w.version,
-                      name: field(f, 'name'),
-                      representative: field(f, 'representative'),
-                      story: field(f, 'story'),
-                      address: field(f, 'address'),
-                      phone: field(f, 'phone'),
-                      latitude: Number(field(f, 'latitude')),
-                      longitude: Number(field(f, 'longitude')),
-                      categoryIds: f.getAll('categoryIds').map(String),
-                      photoIds: await collectImages(f, 'photos'),
-                      certificateIds: await collectImages(f, 'certificates'),
-                    },
-                  });
-                  r.reload();
-                }}
-              >
-                <div className="form-grid">
-                  <Input label="Tên xưởng" name="name" defaultValue={p?.name} required />
-                  <Input
-                    label="Người đại diện"
-                    name="representative"
-                    defaultValue={p?.representative ?? actor.name}
-                    required
-                  />
-                </div>
-                <Textarea
-                  label="Câu chuyện & lịch sử gia đình"
-                  name="story"
-                  defaultValue={p?.story}
-                  minLength={20}
-                  maxLength={6000}
+            )}
+            {latest?.status === 'REJECTED' && <p className="error-box">{latest.reviewReason}</p>}
+            {!p && (
+              <p className="muted">
+                Điền thông tin và chọn ít nhất một ảnh xưởng. Bạn có thể bổ sung chứng nhận sau.
+              </p>
+            )}
+            <ActionForm
+              key={w.version}
+              busyLabel="Đang tải ảnh và gửi hồ sơ…"
+              fieldMessages={profileMessages}
+              onSave={async (f) => {
+                await submitProfile(f, w.version);
+                r.reload();
+                window.scrollTo(0, 0);
+              }}
+            >
+              <div className="form-grid">
+                <Input label="Tên xưởng" name="name" defaultValue={p?.name} required />
+                <Input
+                  label="Người đại diện"
+                  name="representative"
+                  defaultValue={p?.representative ?? actor.name}
                   required
                 />
-                <Input label="Địa chỉ xưởng" name="address" defaultValue={p?.address} required />
-                <div className="form-grid">
-                  <Input
-                    label="Vĩ độ"
-                    name="latitude"
-                    type="number"
-                    step="any"
-                    min={-90}
-                    max={90}
-                    defaultValue={p?.latitude}
-                    required
-                  />
-                  <Input
-                    label="Kinh độ"
-                    name="longitude"
-                    type="number"
-                    step="any"
-                    min={-180}
-                    max={180}
-                    defaultValue={p?.longitude}
-                    required
-                  />
-                  <Input
-                    label="Số liên hệ"
-                    name="phone"
-                    type="tel"
-                    defaultValue={p?.phone}
-                    required
-                  />
-                </div>
-                <div className="field">
-                  <span>Chuyên môn sản xuất</span>
-                  <div className="checks">
-                    {cats.data?.map((c) => (
-                      <label key={c.id}>
-                        <input
-                          type="checkbox"
-                          name="categoryIds"
-                          value={c.id}
-                          defaultChecked={p?.categoryIds.includes(c.id)}
-                        />
-                        {c.name}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <ImageFields label="Ảnh xưởng" existing={p?.photoIds} />
-                <ImageFields
-                  name="certificates"
-                  label="Chứng nhận (nếu có)"
-                  existing={p?.certificateIds}
-                />
-                <button className="button">Gửi BQL xét duyệt</button>
-              </ActionForm>
-            </section>
-            <section className="panel">
-              <h2>Đón khách tham quan</h2>
-              <p className="muted">Được tự cập nhật, không cần duyệt lại hồ sơ.</p>
-              <ActionForm
-                key={`visit-${w.version}`}
-                onSave={async (f) => {
-                  await api('/api/workshops/visit', {
-                    method: 'PATCH',
-                    body: {
-                      visitStatus: f.get('visitStatus') === 'on',
-                      openingHours: field(f, 'openingHours'),
-                    },
-                  });
-                  r.reload();
-                }}
-              >
-                <label className="check">
-                  <input type="checkbox" name="visitStatus" defaultChecked={w.visitStatus} />
-                  Đang mở cửa đón khách
-                </label>
+              </div>
+              <Textarea
+                label="Câu chuyện và lịch sử gia đình (ít nhất 20 ký tự)"
+                name="story"
+                defaultValue={p?.story}
+                minLength={20}
+                maxLength={6000}
+                required
+              />
+              <Input label="Địa chỉ xưởng" name="address" defaultValue={p?.address} required />
+              <div className="form-grid">
                 <Input
-                  label="Giờ mở cửa / ghi chú tham quan"
-                  name="openingHours"
-                  defaultValue={w.openingHours}
-                  maxLength={120}
+                  label="Vĩ độ"
+                  name="latitude"
+                  type="number"
+                  step="any"
+                  min={-90}
+                  max={90}
+                  defaultValue={p?.latitude}
+                  required
                 />
-                <button className="button secondary">Lưu trạng thái đón khách</button>
-              </ActionForm>
-            </section>
-            <section className="panel">
-              <h2>Các lần gửi hồ sơ</h2>
-              {w.profiles?.length ? (
-                w.profiles.map((p) => (
-                  <div className="list-row" key={p.id}>
-                    <span>
-                      Lần {p.revision} · {p.payload.name}
-                    </span>
-                    <Status value={p.status} />
-                    {p.reviewReason && <p>{p.reviewReason}</p>}
-                  </div>
-                ))
-              ) : (
-                <p className="muted">Chưa gửi hồ sơ.</p>
-              )}
-            </section>
-            <History items={w.history} />
-          </>
-        )
+                <Input
+                  label="Kinh độ"
+                  name="longitude"
+                  type="number"
+                  step="any"
+                  min={-180}
+                  max={180}
+                  defaultValue={p?.longitude}
+                  required
+                />
+                <Input
+                  label="Số liên hệ"
+                  name="phone"
+                  type="tel"
+                  defaultValue={p?.phone}
+                  required
+                />
+              </div>
+              <Specialties items={cats.data} selected={p?.categoryIds} />
+              <ImageFields label="Ảnh xưởng" existing={p?.photoIds} />
+              <ImageFields
+                name="certificates"
+                label="Chứng nhận (nếu có)"
+                existing={p?.certificateIds}
+              />
+              <button className="button">{pending ? 'Gửi lại hồ sơ' : 'Gửi BQL xét duyệt'}</button>
+            </ActionForm>
+          </section>
+          <section className="panel">
+            <h2>Đón khách tham quan</h2>
+            <p className="muted">Được tự cập nhật, không cần duyệt lại hồ sơ.</p>
+            <ActionForm
+              key={`visit-${w.version}`}
+              onSave={async (f) => {
+                await api('/api/workshops/visit', {
+                  method: 'PATCH',
+                  body: {
+                    visitStatus: f.get('visitStatus') === 'on',
+                    openingHours: field(f, 'openingHours'),
+                  },
+                });
+                r.reload();
+              }}
+            >
+              <label className="check">
+                <input type="checkbox" name="visitStatus" defaultChecked={w.visitStatus} />
+                Đang mở cửa đón khách
+              </label>
+              <Input
+                label="Giờ mở cửa / ghi chú tham quan"
+                name="openingHours"
+                defaultValue={w.openingHours}
+                maxLength={120}
+              />
+              <button className="button secondary">Lưu trạng thái đón khách</button>
+            </ActionForm>
+          </section>
+          <section className="panel">
+            <h2>Các lần gửi hồ sơ</h2>
+            {w.profiles?.length ? (
+              w.profiles.map((p) => (
+                <div className="list-row" key={p.id}>
+                  <span>
+                    Lần {p.revision} · {p.payload.name}
+                  </span>
+                  <Status value={p.status} />
+                  {p.reviewReason && <p>{p.reviewReason}</p>}
+                </div>
+              ))
+            ) : (
+              <p className="muted">Chưa gửi hồ sơ.</p>
+            )}
+          </section>
+          <History items={w.history} />
+        </>
       )}
-    </>
+    </div>
   );
 }
 export function ReviewProfilesPage() {

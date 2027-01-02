@@ -21,7 +21,7 @@
     "format:check": "prettier --check .",
     "docs:check": "node scripts/check-docs.mjs",
     "architecture:check": "node scripts/check-architecture.mjs",
-    "test": "tsx --test apps/server/tests/*.test.ts",
+    "test": "tsx --test apps/server/tests/*.test.ts apps/web/tests/*.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx scripts/seed.ts",

@@ -1,6 +1,6 @@
 # Giao việc tuần 1 — FE, BE1, BE2
 
-**Cả 9 nhiệm vụ đều chưa bắt đầu.** Nhóm vừa dựng xong bộ khung chung. Mỗi người dùng lại phần “Có sẵn”, tự kiểm tra trên máy mình và bổ sung phần còn thiếu. Có thể tham khảo [kết quả kiểm tra bộ khung](../quality/verification.md).
+**FE đã hoàn thành 3 nhiệm vụ trên máy local.** Xem [kết quả, ảnh và hướng dẫn demo của FE](../../FETASK.md). Mỗi người dùng lại phần “Có sẵn”, tự kiểm tra trên máy mình và bổ sung phần còn thiếu. Có thể tham khảo [kết quả kiểm tra bộ khung](../quality/verification.md).
 
 **Mục tiêu cuối tuần** — Cả ba tự chạy được dự án. FE và BE1 trình diễn đăng ký, đăng nhập, gửi hồ sơ có ảnh và đăng xuất qua API thật. BE2 bàn giao ví dụ API và kiểm thử chốt yêu cầu báo giá 5.000 cốc trên PostgreSQL.
 
@@ -29,9 +29,9 @@ Chọn vai trò trong bảng để đến phần việc của mình. Đánh dấ
 - **Nơi làm** — [Layout.tsx](../../apps/web/src/ui/Layout.tsx), [main.tsx](../../apps/web/src/main.tsx), [styles.css](../../apps/web/src/styles.css).
 - **Phối hợp** — BE1 xác nhận vai trò trả về từ phiên đăng nhập (`FE-01`).
 
-- [ ] **Thực hiện** — Điều chỉnh đầu trang, chân trang và menu cho màn hình hẹp. Làm nổi bật trang đang mở và mục đang được chọn bằng phím Tab.
-- [ ] **Kiểm thử** — Mở trang chủ, đăng nhập và `/khong-gian` ở màn hình hẹp và rộng. Dùng Tab và Enter để đi qua menu, lần lượt thử khách vãng lai và ba vai trò.
-- [ ] **Bàn giao** — Gửi ảnh màn hình desktop/mobile kèm danh sách trang và vai trò đã thử.
+- [x] **Thực hiện** — Điều chỉnh đầu trang, chân trang và menu cho màn hình hẹp. Làm nổi bật trang đang mở và mục đang được chọn bằng phím Tab.
+- [x] **Kiểm thử** — Mở trang chủ, đăng nhập và `/khong-gian` ở màn hình hẹp và rộng. Dùng Tab và Enter để đi qua menu, lần lượt thử khách vãng lai và ba vai trò.
+- [x] **Bàn giao** — Gửi ảnh màn hình desktop/mobile kèm danh sách trang và vai trò đã thử.
 
 **Đạt khi** khách vãng lai được dẫn đến đăng nhập khi mở trang riêng. Tại `/khong-gian`, khách hàng vào danh sách yêu cầu, nghệ nhân vào hồ sơ xưởng, Ban quản lý (BQL) vào duyệt hồ sơ. Menu dùng được bằng bàn phím và trang không tràn ngang.
 
@@ -43,9 +43,9 @@ Chọn vai trò trong bảng để đến phần việc của mình. Đánh dấ
 - **Nơi làm** — [Auth.tsx](../../apps/web/src/features/identity/Auth.tsx), [http.ts](../../apps/web/src/http.ts), [forms.tsx](../../apps/web/src/ui/forms.tsx).
 - **Phối hợp** — Cùng BE1 thống nhất dữ liệu phiên và lỗi ở BE1-W1-02 (`FE-02`, `ID-01`, `FND-02`).
 
-- [ ] **Thực hiện** — Hoàn thiện nhãn, kiểm tra đầu vào, thông báo lỗi từng trường và trạng thái đang gửi. Chỉ cho đăng ký khách hàng hoặc đại diện xưởng. Lấy vai trò từ phản hồi API.
-- [ ] **Kiểm thử** — Đăng ký mới cả hai vai trò, tải lại trang, đăng xuất rồi đăng nhập lại. Thử email trùng, mật khẩu sai, trường thiếu và mở lại đường dẫn riêng sau đăng xuất.
-- [ ] **Bàn giao** — Gửi các bước demo tài khoản mới và bảng ngắn ghi lỗi API cùng thông báo người dùng nhìn thấy.
+- [x] **Thực hiện** — Hoàn thiện nhãn, kiểm tra đầu vào, thông báo lỗi từng trường và trạng thái đang gửi. Chỉ cho đăng ký khách hàng hoặc đại diện xưởng. Lấy vai trò từ phản hồi API.
+- [x] **Kiểm thử** — Đăng ký mới cả hai vai trò, tải lại trang, đăng xuất rồi đăng nhập lại. Thử email trùng, mật khẩu sai, trường thiếu và mở lại đường dẫn riêng sau đăng xuất.
+- [x] **Bàn giao** — Gửi các bước demo tài khoản mới và bảng ngắn ghi lỗi API cùng thông báo người dùng nhìn thấy.
 
 **Đạt khi** tải lại vẫn đúng tài khoản, đăng xuất mất quyền vào trang riêng, nhập sai có hướng dẫn sửa và API báo lỗi thì giao diện không báo thành công.
 
@@ -57,9 +57,9 @@ Chọn vai trò trong bảng để đến phần việc của mình. Đánh dấ
 - **Nơi làm** — [forms.tsx](../../apps/web/src/ui/forms.tsx), [http.ts](../../apps/web/src/http.ts), [ManageWorkshops.tsx](../../apps/web/src/features/workshops/ManageWorkshops.tsx).
 - **Phối hợp** — BE1 cung cấp giới hạn ảnh và ví dụ lỗi từ BE1-W1-03. BE1 và BE2 dùng lại form chung từ tuần 2 (`MED-01`, `FND-02`).
 
-- [ ] **Thực hiện** — Bổ sung xem trước nhiều ảnh mới, cập nhật khi chọn lại, phân biệt ảnh mới với ảnh đã lưu. Hiển thị trạng thái trống, đang tải, đang gửi và lỗi tải ảnh ngay trên form hồ sơ.
-- [ ] **Kiểm thử** — Chọn hai ảnh, đổi lựa chọn rồi gửi hồ sơ đủ thông tin và chuyên môn. Tải lại trang, thử tệp sai định dạng và đổi sang tài khoản không có quyền xem ảnh riêng.
-- [ ] **Bàn giao** — Gửi ảnh chụp trước khi gửi, sau khi lưu và khi xảy ra lỗi, kèm cách dùng thành phần chọn ảnh cho các form khác.
+- [x] **Thực hiện** — Bổ sung xem trước nhiều ảnh mới, cập nhật khi chọn lại, phân biệt ảnh mới với ảnh đã lưu. Hiển thị trạng thái trống, đang tải, đang gửi và lỗi tải ảnh ngay trên form hồ sơ.
+- [x] **Kiểm thử** — Chọn hai ảnh, đổi lựa chọn rồi gửi hồ sơ đủ thông tin và chuyên môn. Tải lại trang, thử tệp sai định dạng và đổi sang tài khoản không có quyền xem ảnh riêng.
+- [x] **Bàn giao** — Gửi ảnh chụp trước khi gửi, sau khi lưu và khi xảy ra lỗi, kèm cách dùng thành phần chọn ảnh cho các form khác.
 
 **Đạt khi** ảnh xem trước khớp với lựa chọn cuối, ảnh sau khi lưu được đọc từ API, ảnh riêng không hiện cho người thiếu quyền và người dùng hiểu cách xử lý lỗi.
 

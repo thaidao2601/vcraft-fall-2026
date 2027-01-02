@@ -16,6 +16,7 @@ node_modules/
 /dist/
 /build/
 /coverage/
+/output/playwright/
 /.cache/
 /.data/
 /apps/server/src/generated/
